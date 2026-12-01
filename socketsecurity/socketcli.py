@@ -228,6 +228,7 @@ def apply_git_context(config: CliConfig) -> Tuple[bool, Optional[Git]]:
     except NoSuchPathError:
         raise Exception(f"Unable to find path {config.target_path}")
 
+    git_repo.apply_explicit_ref(config.branch, config.commit_sha)
     if not config.repo:
         config.repo = git_repo.repo_name
     if not config.commit_sha:
@@ -704,11 +705,14 @@ def main_code(config: Optional[CliConfig] = None):
 
         # Determine if this should be treated as default branch
         # Priority order:
-        # 1. If --default-branch flag is explicitly set to True, use that
-        # 2. If SCM detected it's the default branch, use that
-        # 3. If it's a git repo, use git_repo.is_default_branch
-        # 4. Otherwise, default to False
-        if config.default_branch:
+        # 1. If --no-default-branch is set, it is not
+        # 2. If --default-branch flag is explicitly set to True, use that
+        # 3. If SCM detected it's the default branch, use that
+        # 4. If it's a git repo, use git_repo.is_default_branch
+        # 5. Otherwise, default to False
+        if config.no_default_branch:
+            is_default_branch = False
+        elif config.default_branch:
             is_default_branch = True
         elif scm is not None and hasattr(scm.config, 'is_default_branch') and scm.config.is_default_branch:
             is_default_branch = True

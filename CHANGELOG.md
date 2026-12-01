@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.16.0
+
+### Added
+
+- `--no-default-branch` keeps a scan from becoming the repository's default
+  branch or its head scan, whatever the git checkout or CI environment says.
+
+### Fixed
+
+- When `--branch` names a branch other than the repository's default branch, or
+  `--commit-sha` names a commit that isn't on it, the scan is no longer marked
+  as the default branch because of the CI variables. A workflow that checks out
+  another ref, such as a `workflow_run` job that scans a release tag, no longer
+  changes the repository's default branch.
+- With `--commit-sha`, the commit message and committer fallback come from that
+  commit when it is in the checkout, not from the commit the CI variables name.
+
 ## 2.15.7
 
 ### Changed: bump pinned Coana CLI to 15.15.9

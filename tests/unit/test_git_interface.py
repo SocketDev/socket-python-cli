@@ -529,3 +529,89 @@ def test_windows_timeout_kills_the_whole_process_tree(monkeypatch, mocker):
 
     assert run.call_args.args[0] == ["taskkill", "/F", "/T", "/PID", "4321"]
     process.wait.assert_called_once()
+
+
+@pytest.fixture
+def release_tag_checkout(tmp_path):
+    """A repo whose default branch is develop, checked out at a release commit on main."""
+    source = tmp_path / "source"
+    source.mkdir()
+    _git(source, "init", "-b", "develop")
+    _git(source, "config", "user.name", "Socket Test")
+    _git(source, "config", "user.email", "socket@example.com")
+    (source / "package.json").write_text("{}\n", encoding="utf-8")
+    _git(source, "add", "package.json")
+    _git(source, "commit", "-m", "base")
+    _git(source, "checkout", "-b", "main")
+    (source / "package.json").write_text('{"version": "1.0.0"}\n', encoding="utf-8")
+    _git(source, "commit", "-am", "release 1.0", "--author", "Release Bot <release@example.com>")
+    _git(source, "tag", "v1.0")
+    _git(source, "checkout", "develop")
+    (source / "README.md").write_text("dev\n", encoding="utf-8")
+    _git(source, "add", "README.md")
+    _git(source, "commit", "-m", "dev work")
+    checkout = tmp_path / "checkout"
+    _git(tmp_path, "clone", str(source), str(checkout))
+    _git(checkout, "checkout", "v1.0")
+    return SimpleNamespace(
+        path=checkout,
+        develop_sha=_git(source, "rev-parse", "develop"),
+        release_sha=_git(source, "rev-parse", "v1.0"),
+    )
+
+
+@pytest.fixture
+def workflow_run_on_develop(release_tag_checkout, monkeypatch, mocker):
+    """GITHUB_REF and GITHUB_SHA describe develop while the checkout is the release tag."""
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/develop")
+    monkeypatch.setenv("GITHUB_SHA", release_tag_checkout.develop_sha)
+    mocker.patch.object(Git, "ensure_safe_directory")
+    repository = Git(str(release_tag_checkout.path))
+    assert repository.is_default_branch is True
+    return repository
+
+
+def test_explicit_branch_that_is_not_the_default_branch_is_not_default(workflow_run_on_develop):
+    workflow_run_on_develop.apply_explicit_ref("main", None)
+
+    assert workflow_run_on_develop.is_default_branch is False
+
+
+def test_explicit_commit_off_the_default_branch_is_not_default_and_supplies_details(
+        release_tag_checkout, workflow_run_on_develop
+):
+    workflow_run_on_develop.apply_explicit_ref(None, release_tag_checkout.release_sha)
+
+    assert workflow_run_on_develop.is_default_branch is False
+    assert workflow_run_on_develop.commit_str == release_tag_checkout.release_sha
+    assert workflow_run_on_develop.commit_message.strip() == "release 1.0"
+    assert workflow_run_on_develop.get_formatted_committer() == "release@example.com"
+
+
+def test_explicit_ref_naming_the_default_branch_keeps_detection(
+        release_tag_checkout, workflow_run_on_develop
+):
+    workflow_run_on_develop.apply_explicit_ref("develop", release_tag_checkout.develop_sha[:12])
+
+    assert workflow_run_on_develop.is_default_branch is True
+    assert workflow_run_on_develop.commit_message.strip() == "dev work"
+
+
+def test_explicit_commit_missing_from_the_checkout_is_not_default(workflow_run_on_develop):
+    workflow_run_on_develop.apply_explicit_ref(None, "0" * 40)
+
+    assert workflow_run_on_develop.is_default_branch is False
+    assert workflow_run_on_develop.commit_message.strip() == "dev work"
+
+
+def test_explicit_ref_never_turns_default_branch_detection_on(
+        release_tag_checkout, monkeypatch, mocker
+):
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/v1.0")
+    monkeypatch.setenv("GITHUB_SHA", release_tag_checkout.release_sha)
+    mocker.patch.object(Git, "ensure_safe_directory")
+    repository = Git(str(release_tag_checkout.path))
+
+    repository.apply_explicit_ref("develop", release_tag_checkout.develop_sha)
+
+    assert repository.is_default_branch is False
