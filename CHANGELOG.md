@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.0
+
+### Changed
+
+- PR and MR security comments link available GHSA and CVE IDs to their public
+  advisory pages.
+
 ## 2.15.7
 
 ### Changed: bump pinned Coana CLI to 15.15.9

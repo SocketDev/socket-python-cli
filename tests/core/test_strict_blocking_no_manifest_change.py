@@ -265,9 +265,9 @@ def test_code_only_scan_with_pr_context_comments_on_each_existing_blocker(
     security_comment, _, _, post_security, _ = github_pull_request.call_args.args
     assert post_security is True
     assert "Existing alerts (2)" in security_comment
-    assert resolved[0].upper() not in security_comment
+    assert resolved[0].upper() not in security_comment.upper()
     for ghsa, _ in blocking:
-        assert ghsa.upper() in security_comment
+        assert f'<a href="https://github.com/advisories/{ghsa}">{ghsa}</a>' in security_comment
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)
