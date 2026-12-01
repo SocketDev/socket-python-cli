@@ -34,6 +34,11 @@ CI_ENVIRONMENT_VARIABLES = (
     "BITBUCKET_COMMIT",
     "BITBUCKET_PR_DESTINATION_BRANCH",
     "BITBUCKET_PR_ID",
+    # get_formatted_committer prefers these CI usernames over the commit's
+    # committer, and GitHub Actions sets GITHUB_ACTOR on every run.
+    "GITHUB_ACTOR",
+    "GITLAB_USER_LOGIN",
+    "BITBUCKET_STEP_TRIGGERER_UUID",
 )
 
 
