@@ -8,6 +8,14 @@
   branch or updating a branch head, whatever git or the CI environment detects.
   It is mutually exclusive with `--default-branch`.
 
+### Changed
+
+- Full scans of branches that match an organization's tracked branch patterns
+  can update those branch heads, so findings from those branches can appear on
+  the organization Alerts page after upgrade. Untracked branches are not
+  eligible, pull request and merge request scans of a non-default branch don't
+  request it, and `--no-default-branch` opts a scan out.
+
 ### Fixed
 
 - Automatic default-branch detection honors an explicitly scanned ref. When

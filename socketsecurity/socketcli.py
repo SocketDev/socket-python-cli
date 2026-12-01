@@ -22,6 +22,7 @@ from socketsecurity.core.git_interface import Git
 from socketsecurity.core.logging import initialize_logging, set_debug_mode
 from socketsecurity.core.messages import Messages
 from socketsecurity.core.pull_request import (
+    is_pull_request_environment,
     parse_pull_request_number,
     repository_owner,
     resolve_pull_request_context,
@@ -261,6 +262,19 @@ def resolve_default_branch(config: CliConfig, scm, git_repo: Optional[Git]) -> b
         return detected
     detected = detected or bool(git_repo.is_default_branch)
     return detected and git_repo.explicit_ref_allows_default_branch()
+
+
+def request_branch_head(config: CliConfig, is_default_branch: bool, pull_request_run: bool) -> bool:
+    """
+    Whether the scan asks the API to make it its branch's head (set_as_pending_head).
+
+    The API promotes a scan only on the repository's default branch or a branch
+    matching the organization's tracked branch patterns, and ignores the request
+    on any other branch.
+    """
+    if config.no_default_branch:
+        return False
+    return is_default_branch or not pull_request_run
 
 
 def build_socket_sdk(config: CliConfig) -> socketdev:
@@ -719,6 +733,12 @@ def main_code(config: Optional[CliConfig] = None):
             )
 
         is_default_branch = resolve_default_branch(config, scm, git_repo if is_repo else None)
+        scm_event_type = scm.check_event_type() if scm is not None else None
+        pull_request_run = bool(
+            pr_number
+            or scm_event_type in ("diff", "comment")
+            or is_pull_request_environment(os.environ)
+        )
 
         params = FullScanParams(
             org_slug=org_slug,
@@ -731,7 +751,7 @@ def main_code(config: Optional[CliConfig] = None):
             pull_request=pr_number,
             committers=config.committers,
             make_default_branch=is_default_branch,
-            set_as_pending_head=is_default_branch,
+            set_as_pending_head=request_branch_head(config, is_default_branch, pull_request_run),
             tmp=False,
             scan_type='socket_tier1' if config.reach else 'socket',
             workspace=config.workspace or None,
@@ -764,7 +784,6 @@ def main_code(config: Optional[CliConfig] = None):
                 return False
             return True
 
-        scm_event_type = scm.check_event_type() if scm is not None else None
         if strict_forced_comparison and scm_event_type in (None, "diff"):
             log.info(
                 "No supported manifest triggered a comparison. "

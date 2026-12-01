@@ -212,6 +212,8 @@ Prebuilt workflow examples:
 
 When a job scans a different ref than the one that triggered it, such as a release tag, pass `--branch` and `--commit-sha` for that ref. [Default Branch Detection](https://github.com/SocketDev/socket-python-cli/blob/main/docs/cli-reference.md#default-branch-detection) covers when to add `--no-default-branch`.
 
+Full scans of branches that match your organization's tracked branch patterns update those branch heads, so their findings appear on the Alerts page. See [Branch heads](https://github.com/SocketDev/socket-python-cli/blob/main/docs/cli-reference.md#branch-heads).
+
 Minimal pattern:
 
 ```yaml

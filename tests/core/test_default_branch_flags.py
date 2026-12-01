@@ -90,7 +90,8 @@ def test_scm_detection_honors_an_explicit_ref_off_the_default_branch(
 
     assert github_dispatch_on_develop(flags) == 0
 
-    assert _flags(_scan_params(cli_runtime)) == (False, False)
+    # Not the default branch, but still a branch run that can update a tracked branch head.
+    assert _flags(_scan_params(cli_runtime)) == (False, True)
 
 
 def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_cloned(
@@ -100,7 +101,7 @@ def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_clone
 
     assert github_dispatch_on_develop(["--commit-sha", release_tag_checkout.release_sha]) == 0
 
-    assert _flags(_scan_params(cli_runtime)) == (False, False)
+    assert _flags(_scan_params(cli_runtime)) == (False, True)
 
 
 def test_scm_detection_still_marks_the_default_branch_run(
