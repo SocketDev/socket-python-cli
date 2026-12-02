@@ -4,18 +4,19 @@
 
 ### Added
 
-- `--no-default-branch` keeps a scan from becoming the repository's default
-  branch or its head scan, whatever the git checkout or CI environment says.
+- `--no-default-branch` prevents the scan from changing the repository's default
+  branch or updating a branch head, whatever git or the CI environment detects.
+  It is mutually exclusive with `--default-branch`.
 
 ### Fixed
 
-- When `--branch` names a branch other than the repository's default branch, or
-  `--commit-sha` names a commit that isn't on it, the scan is no longer marked
-  as the default branch because of the CI variables. A workflow that checks out
-  another ref, such as a `workflow_run` job that scans a release tag, no longer
-  changes the repository's default branch.
-- With `--commit-sha`, the commit message and committer fallback come from that
-  commit when it is in the checkout, not from the commit the CI variables name.
+- Automatic default-branch detection honors an explicitly scanned ref. When
+  `--branch` or `--commit-sha` names a different ref than the CI environment,
+  the scan is marked as the default branch only if that branch is the default
+  branch and that commit is on it. This applies to git detection and to the
+  `DEFAULT_BRANCH` variable with `--scm github`. With `--commit-sha`, the commit
+  message and committer fallback come from that commit when the checkout has it;
+  CI actor values still take precedence for the committer.
 
 ## 2.15.7
 

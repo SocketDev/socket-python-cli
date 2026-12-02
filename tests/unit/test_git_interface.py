@@ -560,6 +560,7 @@ def release_tag_checkout(tmp_path):
     _git(checkout, "checkout", "v1.0")
     return SimpleNamespace(
         path=checkout,
+        base_sha=_git(source, "rev-parse", "develop~1"),
         develop_sha=_git(source, "rev-parse", "develop"),
         release_sha=_git(source, "rev-parse", "v1.0"),
     )
@@ -579,7 +580,7 @@ def workflow_run_on_develop(release_tag_checkout, monkeypatch, mocker):
 def test_explicit_branch_that_is_not_the_default_branch_is_not_default(workflow_run_on_develop):
     workflow_run_on_develop.apply_explicit_ref("main", None)
 
-    assert workflow_run_on_develop.is_default_branch is False
+    assert workflow_run_on_develop.explicit_ref_allows_default_branch() is False
 
 
 def test_explicit_commit_off_the_default_branch_is_not_default_and_supplies_details(
@@ -587,10 +588,21 @@ def test_explicit_commit_off_the_default_branch_is_not_default_and_supplies_deta
 ):
     workflow_run_on_develop.apply_explicit_ref(None, release_tag_checkout.release_sha)
 
-    assert workflow_run_on_develop.is_default_branch is False
+    assert workflow_run_on_develop.explicit_ref_allows_default_branch() is False
     assert workflow_run_on_develop.commit_str == release_tag_checkout.release_sha
     assert workflow_run_on_develop.commit_message.strip() == "release 1.0"
     assert workflow_run_on_develop.get_formatted_committer() == "release@example.com"
+
+
+def test_ci_actor_still_wins_over_the_explicit_commit_committer(
+        release_tag_checkout, workflow_run_on_develop, monkeypatch
+):
+    monkeypatch.setenv("GITHUB_ACTOR", "ci-actor")
+
+    workflow_run_on_develop.apply_explicit_ref(None, release_tag_checkout.release_sha)
+
+    assert workflow_run_on_develop.get_formatted_committer() == "ci-actor"
+    assert workflow_run_on_develop.commit_message.strip() == "release 1.0"
 
 
 def test_explicit_ref_naming_the_default_branch_keeps_detection(
@@ -598,14 +610,23 @@ def test_explicit_ref_naming_the_default_branch_keeps_detection(
 ):
     workflow_run_on_develop.apply_explicit_ref("develop", release_tag_checkout.develop_sha[:12])
 
-    assert workflow_run_on_develop.is_default_branch is True
+    assert workflow_run_on_develop.explicit_ref_allows_default_branch() is True
     assert workflow_run_on_develop.commit_message.strip() == "dev work"
+
+
+def test_older_commit_in_default_branch_history_still_qualifies(
+        release_tag_checkout, workflow_run_on_develop
+):
+    workflow_run_on_develop.apply_explicit_ref(None, release_tag_checkout.base_sha)
+
+    assert workflow_run_on_develop.explicit_ref_allows_default_branch() is True
+    assert workflow_run_on_develop.commit_message.strip() == "base"
 
 
 def test_explicit_commit_missing_from_the_checkout_is_not_default(workflow_run_on_develop):
     workflow_run_on_develop.apply_explicit_ref(None, "0" * 40)
 
-    assert workflow_run_on_develop.is_default_branch is False
+    assert workflow_run_on_develop.explicit_ref_allows_default_branch() is False
     assert workflow_run_on_develop.commit_message.strip() == "dev work"
 
 

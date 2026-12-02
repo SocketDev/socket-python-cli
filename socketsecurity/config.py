@@ -806,8 +806,9 @@ def create_argument_parser() -> argparse.ArgumentParser:
         "--no-default-branch",
         dest="no_default_branch",
         action="store_true",
-        help="Never make this scan the default branch or its head scan, whatever the git "
-             "checkout or CI environment says. Mutually exclusive with --default-branch."
+        help="Prevent the scan from changing the repository's default branch or updating a "
+             "branch head, whatever git or the CI environment detects. Mutually exclusive "
+             "with --default-branch."
     )
     # Deprecated no-op, still accepted so existing pipelines don't fail to parse.
     config_group.add_argument(

@@ -243,6 +243,26 @@ def apply_git_context(config: CliConfig) -> Tuple[bool, Optional[Git]]:
     return True, git_repo
 
 
+def resolve_default_branch(config: CliConfig, scm, git_repo: Optional[Git]) -> bool:
+    """
+    Whether the scan should become the repository's default branch and head scan.
+
+    --no-default-branch and --default-branch decide on their own. Otherwise the
+    scan qualifies when the SCM adapter or git detects the default branch, and a
+    --branch or --commit-sha that names a different ref than CI must also be the
+    default branch.
+    """
+    if config.no_default_branch:
+        return False
+    if config.default_branch:
+        return True
+    detected = bool(scm is not None and getattr(scm.config, "is_default_branch", False))
+    if git_repo is None:
+        return detected
+    detected = detected or bool(git_repo.is_default_branch)
+    return detected and git_repo.explicit_ref_allows_default_branch()
+
+
 def build_socket_sdk(config: CliConfig) -> socketdev:
     cli_user_agent_string = f"{USER_AGENT_NAME}/{config.version}"
     return socketdev(
@@ -585,11 +605,6 @@ def main_code(config: Optional[CliConfig] = None):
             os.environ,
             remote_url=getattr(git_repo, "remote_url", None) if is_repo else None,
         )
-        # Don't override config.default_branch if it was explicitly set via --default-branch flag
-        # Only use SCM detection if --default-branch wasn't provided
-        if scm is not None and not config.default_branch:
-            config.default_branch = scm.config.is_default_branch
-
         # Override files if only-facts-file mode is active
         if facts_file_to_submit:
             specified_files = [facts_file_to_submit]
@@ -703,23 +718,7 @@ def main_code(config: Optional[CliConfig] = None):
                 f"number={pr_number}, url={pr_context.url or 'unavailable'}"
             )
 
-        # Determine if this should be treated as default branch
-        # Priority order:
-        # 1. If --no-default-branch is set, it is not
-        # 2. If --default-branch flag is explicitly set to True, use that
-        # 3. If SCM detected it's the default branch, use that
-        # 4. If it's a git repo, use git_repo.is_default_branch
-        # 5. Otherwise, default to False
-        if config.no_default_branch:
-            is_default_branch = False
-        elif config.default_branch:
-            is_default_branch = True
-        elif scm is not None and hasattr(scm.config, 'is_default_branch') and scm.config.is_default_branch:
-            is_default_branch = True
-        elif is_repo and git_repo.is_default_branch:
-            is_default_branch = True
-        else:
-            is_default_branch = False
+        is_default_branch = resolve_default_branch(config, scm, git_repo if is_repo else None)
 
         params = FullScanParams(
             org_slug=org_slug,
