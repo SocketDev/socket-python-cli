@@ -1,4 +1,4 @@
-"""PR/MR comment rows show every GHSA and CVE ID on an alert, each linked.
+"""PR/MR comment rows link every GHSA and CVE ID on an alert.
 
 Developers who only see the PR comment need the advisory itself. Socket CVE
 alerts usually carry both a GHSA and a CVE ID, and either can be published
@@ -61,10 +61,38 @@ def test_older_and_snake_case_spellings_are_read_and_deduplicated():
     assert Messages.alert_title_html(alert) == f"Critical CVE ({GHSA_LINK}, {CVE_LINK})"
 
 
-def test_id_already_in_the_title_is_not_repeated():
+def test_id_already_in_the_title_is_linked_in_place_and_not_repeated():
     alert = _alert({"ghsaId": GHSA, "cveId": CVE}, title=f"{CVE} in lodash")
 
-    assert Messages.alert_title_html(alert) == f"{CVE} in lodash ({GHSA_LINK})"
+    html = Messages.alert_title_html(alert)
+
+    assert html == f"{CVE_LINK} in lodash ({GHSA_LINK})"
+    assert html.count(CVE) == 2  # the link target and its text, once
+    assert Messages.alert_title_with_advisory(alert) == f"{CVE} in lodash ({GHSA})"
+
+
+def test_id_in_the_title_keeps_its_spelling_and_links_the_api_id():
+    alert = _alert({"ghsaId": GHSA}, title=f"{GHSA.upper()}: prototype pollution")
+
+    assert Messages.alert_title_html(alert) == (
+        f'<a href="https://github.com/advisories/{GHSA}">{GHSA.upper()}</a>: prototype pollution'
+    )
+
+
+def test_title_is_escaped_around_an_id_linked_in_place():
+    alert = _alert({"cveId": CVE}, title=f"<b>{CVE}</b> & more")
+
+    assert Messages.alert_title_html(alert) == f"&lt;b&gt;{CVE_LINK}&lt;/b&gt; &amp; more"
+
+
+def test_id_that_is_a_prefix_of_a_different_cve_in_the_title_is_still_linked():
+    prefix_cve = "CVE-2021-2333"
+    alert = _alert({"cveId": prefix_cve}, title=f"{CVE} in lodash")
+
+    assert Messages.alert_title_html(alert) == (
+        f'{CVE} in lodash (<a href="https://nvd.nist.gov/vuln/detail/{prefix_cve}">{prefix_cve}</a>)'
+    )
+    assert Messages.alert_title_with_advisory(alert) == f"{CVE} in lodash ({prefix_cve})"
 
 
 def test_unexpected_id_shape_is_escaped_text_not_a_link():

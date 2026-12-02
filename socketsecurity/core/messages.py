@@ -1089,11 +1089,20 @@ class Messages:
     """
 
     @staticmethod
+    def _advisory_id_pattern(ids) -> "re.Pattern[str]":
+        """Matches any of the IDs in full, so CVE-2021-2333 does not match inside CVE-2021-23337."""
+        alternatives = "|".join(re.escape(advisory) for advisory in sorted(ids, key=len, reverse=True))
+        return re.compile(rf"(?<![\w-])(?:{alternatives})(?![\w-])", re.IGNORECASE)
+
+    @staticmethod
     def advisory_ids_for_title(alert: Issue) -> list:
         """The alert's GHSA and CVE IDs, GHSA first, minus any its title already names."""
-        title = (getattr(alert, "title", "") or "").upper()
+        title = getattr(alert, "title", "") or ""
         ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
-        return [advisory for advisory in ids if advisory.upper() not in title]
+        return [
+            advisory for advisory in ids
+            if not Messages._advisory_id_pattern([advisory]).search(title)
+        ]
 
     @staticmethod
     def alert_title_with_advisory(alert: Issue) -> str:
@@ -1109,34 +1118,53 @@ class Messages:
         return title
 
     @staticmethod
-    def advisory_link_html(advisory: str) -> str:
+    def _advisory_link_base(advisory: str) -> str | None:
+        for pattern, base_url in ADVISORY_LINK_BASES:
+            if pattern.match(advisory):
+                return base_url
+        return None
+
+    @staticmethod
+    def advisory_link_html(advisory: str, label_html: str | None = None) -> str:
         """An advisory ID linked to its public advisory page.
 
         Only IDs in the canonical GHSA or CVE shape are linked, so an unexpected
         value renders as escaped text instead of an arbitrary URL path.
         """
-        for pattern, base_url in ADVISORY_LINK_BASES:
-            if pattern.match(advisory):
-                return (
-                    f'<a href="{Messages.html_attr(base_url + advisory)}">'
-                    f"{Messages.html_text(advisory)}</a>"
-                )
-        return Messages.html_text(advisory)
+        label = Messages.html_text(advisory) if label_html is None else label_html
+        base_url = Messages._advisory_link_base(advisory)
+        if base_url is None:
+            return label
+        return f'<a href="{Messages.html_attr(base_url + advisory)}">{label}</a>'
 
     @staticmethod
     def alert_title_html(alert: Issue) -> str:
-        """The PR/MR comment row title: escaped title, then each advisory ID linked.
+        """The PR/MR comment row title as HTML.
 
-        Developers who only see the PR comment can open the GHSA on GitHub and the
-        CVE on NVD without a Socket login. Alerts usually carry both IDs, and
-        either can be published first, so the row shows every ID the alert has.
+        The title is escaped. The alert's GHSA and CVE IDs are linked in place where
+        the title names them in full, and the remaining IDs follow once, linked, in
+        parentheses. Only canonical GHSA and CVE IDs become links.
         """
-        title = Messages.html_text(getattr(alert, "title", "") or "")
-        ids = Messages.advisory_ids_for_title(alert)
-        if not ids:
-            return title
-        links = ", ".join(Messages.advisory_link_html(advisory) for advisory in ids)
-        return f"{title} ({links})"
+        title_html = Messages.html_text(getattr(alert, "title", "") or "")
+        ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
+        remaining = Messages.advisory_ids_for_title(alert)
+        # Canonical IDs are letters, digits and hyphens, which escaping leaves alone.
+        in_title = {
+            advisory.upper(): advisory
+            for advisory in ids
+            if advisory not in remaining and Messages._advisory_link_base(advisory)
+        }
+        if in_title:
+            title_html = Messages._advisory_id_pattern(in_title.values()).sub(
+                lambda match: Messages.advisory_link_html(
+                    in_title[match.group(0).upper()], match.group(0)
+                ),
+                title_html,
+            )
+        if not remaining:
+            return title_html
+        links = ", ".join(Messages.advisory_link_html(advisory) for advisory in remaining)
+        return f"{title_html} ({links})"
 
     @staticmethod
     def security_comment_template(diff: Diff, config=None) -> str:
