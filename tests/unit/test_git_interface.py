@@ -623,6 +623,20 @@ def test_older_commit_in_default_branch_history_still_qualifies(
     assert workflow_run_on_develop.commit_message.strip() == "base"
 
 
+def test_explicit_commit_is_checked_when_the_ci_commit_is_missing_from_the_clone(
+        release_tag_checkout, monkeypatch, mocker
+):
+    # The clone lacks GITHUB_SHA, so the commit falls back to HEAD: the release tag.
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/develop")
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    mocker.patch.object(Git, "ensure_safe_directory")
+    repository = Git(str(release_tag_checkout.path))
+
+    repository.apply_explicit_ref(None, release_tag_checkout.release_sha)
+
+    assert repository.explicit_ref_allows_default_branch() is False
+
+
 def test_explicit_commit_missing_from_the_checkout_is_not_default(workflow_run_on_develop):
     workflow_run_on_develop.apply_explicit_ref(None, "0" * 40)
 

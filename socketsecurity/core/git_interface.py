@@ -57,6 +57,7 @@ class Git:
             ((source, sha) for source, sha in ci_commits if sha),
             (None, None),
         )
+        self._ci_sha = ci_sha
         
         if ci_sha:
             try:
@@ -520,7 +521,10 @@ class Git:
         self._explicit_branch = branch if branch and branch != self.branch else None
         self._explicit_commit_sha = None
         self._explicit_commit_found = False
-        if commit_sha and not self.commit.hexsha.startswith(commit_sha.lower()):
+        # Compare with the commit CI names, even when the clone lacks it and
+        # self.commit fell back to HEAD.
+        ci_commit = (self._ci_sha or self.commit.hexsha).lower()
+        if commit_sha and not ci_commit.startswith(commit_sha.lower()):
             self._explicit_commit_sha = commit_sha
             try:
                 commit = self.repo.commit(

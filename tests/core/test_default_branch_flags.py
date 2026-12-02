@@ -93,6 +93,16 @@ def test_scm_detection_honors_an_explicit_ref_off_the_default_branch(
     assert _flags(_scan_params(cli_runtime)) == (False, False)
 
 
+def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_cloned(
+        cli_runtime, github_dispatch_on_develop, release_tag_checkout, monkeypatch  # noqa: F811
+):
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+
+    assert github_dispatch_on_develop(["--commit-sha", release_tag_checkout.release_sha]) == 0
+
+    assert _flags(_scan_params(cli_runtime)) == (False, False)
+
+
 def test_scm_detection_still_marks_the_default_branch_run(
         cli_runtime, github_dispatch_on_develop  # noqa: F811
 ):
