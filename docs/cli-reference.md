@@ -736,6 +736,12 @@ only from a commenter with write access to the repository. A command from anyone
 else is skipped, logged with the author's name, and the alerts it named stay
 reported. `--disable-ignore` turns the feature off entirely.
 
+On an organization that uses the new Socket Policies, an honored command still
+removes only what the organization's policy lets an ignore pass. An alert the
+policy keeps stays in the reports with the action the policy gives it. When an
+ignore would leave an alert unchanged, its row in the pull or merge request
+comment shows no ignore command.
+
 | Provider | How access is determined | If it cannot be determined |
 |:---------|:-------------------------|:---------------------------|
 | GitHub | Effective repository permission, read once per commenter per run. Write, maintain, or admin access is honored. | The command is honored and a warning is logged. |
@@ -916,6 +922,16 @@ In SCM diff mode (`--scm github` or `--scm gitlab`), an authorized
 reports, including the GitLab report. With `--strict-blocking`, it also removes
 matching existing alerts from blocking checks and reports. Without strict blocking,
 the GitLab report still includes existing findings.
+
+On an organization that uses the new Socket Policies, the command removes only the
+alerts the organization's policy lets an ignore pass. An alert the policy keeps at
+Block still fails the run, and one the policy lowers to Warn is reported as Warn.
+A comment-triggered run (`issue_comment`) leaves the rows of alerts the policy
+keeps in the comment; the next pipeline run updates them. On GitLab with
+`--enable-commit-status`, that comment-triggered run sets no commit status while
+the comment lists a Block alert the policy keeps or lowers to Warn; the next
+pipeline run sets it. With `--disable-ignore`, the comment-triggered run sets the
+status as before.
 
 `--disable-ignore` disables these commands. See [Who can ignore an alert](#who-can-ignore-an-alert)
 for authorization rules. To suppress a finding across future PRs, update its policy
