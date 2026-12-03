@@ -17,7 +17,8 @@
   next pipeline run sets it. With `--disable-ignore`, the comment-triggered run
   sets the status as before.
 - A Block alert an ignore lowers to Warn counts as ignored: the ignore comment
-  gets its +1 reaction.
+  gets its +1 reaction. An ignore comment that changes nothing gets no +1 and
+  sends no ignore event.
 - Other organizations see no change.
 - Requires `socketdev` 3.7.0.
 
