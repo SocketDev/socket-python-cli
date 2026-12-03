@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
+from typing import Optional
 
 from mdutils import MdUtils
 from prettytable import PrettyTable
@@ -965,6 +966,24 @@ class Messages:
         return ""
 
     QUALIFIED_ALERT_MARKER_PREFIX = "package:"
+    # Rows an ignore comment can't remove. They carry no "@", so no ignore command
+    # matches them, in this version or an older one.
+    KEPT_ERROR_ALERT_MARKER = "kept-error"
+    LOWERED_WARN_ALERT_MARKER = "lowered-warn"
+    KEPT_WARN_ALERT_MARKER = "kept-warn"
+    KEPT_ALERT_MARKERS = (KEPT_ERROR_ALERT_MARKER, LOWERED_WARN_ALERT_MARKER, KEPT_WARN_ALERT_MARKER)
+
+    @staticmethod
+    def kept_alert_marker(alerts: list) -> Optional[str]:
+        """The marker for a row an ignore comment can't remove, or None when it removes it."""
+        kept = {alert.kept_action_after_pull_request_ignore() for alert in alerts}
+        if not kept - {None}:
+            return None
+        if not any(alert.error for alert in alerts):
+            return Messages.KEPT_WARN_ALERT_MARKER
+        if "error" in kept:
+            return Messages.KEPT_ERROR_ALERT_MARKER
+        return Messages.LOWERED_WARN_ALERT_MARKER
 
     @staticmethod
     def alert_package_marker(alert: Issue, coordinate: str) -> str:
@@ -984,7 +1003,11 @@ class Messages:
         
         package = f"{first_alert.package_name_with_namespace()}@{first_alert.pkg_version}"
         license_label = Messages.html_text(package)
-        license_marker = Messages.alert_package_marker(first_alert, package)
+        kept_marker = Messages.kept_alert_marker(alerts)
+        license_marker = kept_marker or Messages.alert_package_marker(first_alert, package)
+        show_ignore = show_ignore and kept_marker not in (
+            Messages.KEPT_ERROR_ALERT_MARKER, Messages.KEPT_WARN_ALERT_MARKER,
+        )
 
         # Build license findings list
         license_findings = []
@@ -1047,7 +1070,11 @@ class Messages:
         manifest_url = Messages.get_manifest_file_url(diff, alert.manifests, config)
         package = f"{alert.package_name_with_namespace()}@{alert.pkg_version}"
         pkg_label = Messages.html_text(package)
-        pkg_marker = Messages.alert_package_marker(alert, package)
+        kept_marker = Messages.kept_alert_marker([alert])
+        pkg_marker = kept_marker or Messages.alert_package_marker(alert, package)
+        show_ignore = show_ignore and kept_marker not in (
+            Messages.KEPT_ERROR_ALERT_MARKER, Messages.KEPT_WARN_ALERT_MARKER,
+        )
         alert_title = Messages.alert_title_with_advisory(alert)
         ignore_html = (
             f"<p><em>Mark as acceptable risk:</em> To ignore this alert only in this pull request, reply with:<br/>"
@@ -1144,12 +1171,17 @@ class Messages:
 {table_open}"""
             existing_footer = table_close + "<!-- end-socket-existing-alerts -->\n"
 
+        new_groups = Messages.comment_alert_groups(new_alerts)
+        new_groups.sort(key=lambda group: group[0].type == "licenseSpdxDisj")
+        existing_groups = Messages.comment_alert_groups(existing_alerts)
+        existing_groups.sort(key=lambda group: not any(alert.error for alert in group))
+
         # Reserve the full table structure and the largest possible omission notices
         # before adding rows, so a large new section cannot displace the footer.
         reserved = (
             new_header, new_footer, existing_header, existing_footer,
-            Messages.omitted_comment_alerts("new", len(new_alerts)),
-            Messages.omitted_comment_alerts("existing", len(existing_alerts)),
+            Messages.omitted_comment_alerts("new", len(new_alerts), new_groups),
+            Messages.omitted_comment_alerts("existing", len(existing_alerts), existing_groups),
         )
         budget = Messages.SECURITY_COMMENT_SIZE_BUDGET - sum(len(part.encode()) for part in reserved)
         report_link = f"\n[View full report]({view_report_url}?action=error%2Cwarn)\n" if view_report_url else ""
@@ -1159,19 +1191,15 @@ class Messages:
             report_link_size = 0
         budget -= report_link_size
 
-        new_groups = Messages.comment_alert_groups(new_alerts)
-        new_groups.sort(key=lambda group: group[0].type == "licenseSpdxDisj")
-        existing_groups = Messages.comment_alert_groups(existing_alerts)
-        existing_groups.sort(key=lambda group: not any(alert.error for alert in group))
-        new_rows, new_count = Messages.comment_alert_rows(new_groups, diff, config, budget)
-        existing_rows, existing_count = Messages.comment_alert_rows(
+        new_rows, new_count, new_omitted = Messages.comment_alert_rows(new_groups, diff, config, budget)
+        existing_rows, existing_count, existing_omitted = Messages.comment_alert_rows(
             existing_groups, diff, config, budget - len(new_rows.encode())
         )
         return Messages.normalize_comment_html(
             new_header + new_rows + new_footer
-            + Messages.omitted_comment_alerts("new", len(new_alerts) - new_count)
+            + Messages.omitted_comment_alerts("new", len(new_alerts) - new_count, new_omitted)
             + existing_header + existing_rows + existing_footer
-            + Messages.omitted_comment_alerts("existing", len(existing_alerts) - existing_count)
+            + Messages.omitted_comment_alerts("existing", len(existing_alerts) - existing_count, existing_omitted)
             + report_link
         )
 
@@ -1179,17 +1207,30 @@ class Messages:
     SECURITY_COMMENT_SIZE_BUDGET = 60000
     NEW_ALERTS_TRUNCATED_MARKER = "<!-- socket-new-alerts-truncated -->"
     EXISTING_ALERTS_TRUNCATED_MARKER = "<!-- socket-existing-alerts-truncated -->"
+    KEPT_ERROR_ALERTS_TRUNCATED_MARKER = "<!-- socket-kept-error-alerts-truncated -->"
+    LOWERED_WARN_ALERTS_TRUNCATED_MARKER = "<!-- socket-lowered-warn-alerts-truncated -->"
+    KEPT_WARN_ALERTS_TRUNCATED_MARKER = "<!-- socket-kept-warn-alerts-truncated -->"
 
     @staticmethod
-    def omitted_comment_alerts(section: str, count: int) -> str:
+    def omitted_comment_alerts(section: str, count: int, omitted_groups: list = ()) -> str:
         if not count:
             return ""
         marker = (
             Messages.NEW_ALERTS_TRUNCATED_MARKER if section == "new"
             else Messages.EXISTING_ALERTS_TRUNCATED_MARKER
         )
+        kept_markers = {Messages.kept_alert_marker(group) for group in omitted_groups}
+        truncated_kept = "".join(
+            f"{truncated}\n"
+            for kept, truncated in (
+                (Messages.KEPT_ERROR_ALERT_MARKER, Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER),
+                (Messages.LOWERED_WARN_ALERT_MARKER, Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER),
+                (Messages.KEPT_WARN_ALERT_MARKER, Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER),
+            )
+            if kept in kept_markers
+        )
         return (
-            f"\n{marker}\n\n{count} more {section} alert(s) are not shown here "
+            f"\n{marker}\n{truncated_kept}\n{count} more {section} alert(s) are not shown here "
             "to keep this comment within GitHub's size limit.\n"
         )
 
@@ -1244,25 +1285,25 @@ class Messages:
         return entries
 
     @staticmethod
-    def comment_alert_rows(groups: list, diff: Diff, config, budget: int) -> tuple[str, int]:
-        """Keep the row order when the size budget cuts a table short."""
+    def comment_alert_rows(groups: list, diff: Diff, config, budget: int) -> tuple[str, int, list]:
+        """Keep the row order when the size budget cuts a table short; also return the groups cut."""
         show_ignore = not (config and getattr(config, "disable_ignore", False))
         rows = []
         shown = 0
-        for group in groups:
+        for index, group in enumerate(groups):
             if budget <= 0:
-                break
+                return "".join(rows), shown, groups[index:]
             if group[0].type == "licenseSpdxDisj":
                 row = Messages.license_group_row(group, diff, config, show_ignore)
             else:
                 row = Messages.security_alert_row(group[0], diff, config, show_ignore)
             row_size = len(row.encode())
             if row_size > budget:
-                break
+                return "".join(rows), shown, groups[index:]
             rows.append(row)
             budget -= row_size
             shown += len(group)
-        return "".join(rows), shown
+        return "".join(rows), shown, []
 
     @staticmethod
     def get_severity_icon(severity: str) -> str:

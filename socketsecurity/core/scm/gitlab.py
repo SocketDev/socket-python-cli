@@ -479,13 +479,15 @@ class Gitlab:
             if "SocketSecurity ignore" in comment.body and not self.has_thumbsup_reaction(comment.id):
                 self.post_thumbsup_reaction(comment.id)
 
-    def remove_comment_alerts(self, comments: dict):
+    def remove_comment_alerts(self, comments: dict) -> Optional[str]:
+        security_alert = comments.get("security")
         if not comments.get("ignore"):
             log.info("No @SocketSecurity ignore commands to process on this merge request")
-            return
-        security_alert = comments.get("security")
+            return security_alert.body if security_alert is not None else None
         if security_alert is not None:
             # Type narrowing: after None check, mypy knows this is Comment
             new_body = Comments.process_security_comment(security_alert, comments)
-            self.handle_ignore_reactions(comments)
+            self.handle_ignore_reactions(Comments.effective_ignores(comments))
             self.update_comment(new_body, str(security_alert.id))
+            return new_body
+        return None

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.16.0
+
+### Changed: `@SocketSecurity ignore` follows the organization's Policies
+
+- On an organization that uses the new Socket Policies, an
+  `@SocketSecurity ignore` or `@SocketSecurity ignore-all` comment removes only
+  the alerts the organization's policy lets an ignore pass. An alert the policy
+  keeps at Block still fails the run; one it lowers to Warn is reported as Warn.
+  This applies to new alerts and, with `--strict-blocking`, existing ones.
+- In the pull or merge request comment, a row an ignore would leave unchanged
+  shows no ignore command. A comment-triggered run leaves the rows of alerts the
+  policy keeps in place; the next pipeline run updates them. On GitLab with
+  `--enable-commit-status`, that comment-triggered run sets no commit status
+  while the comment lists a Block alert the policy keeps or lowers to Warn; the
+  next pipeline run sets it. With `--disable-ignore`, the comment-triggered run
+  sets the status as before.
+- A Block alert an ignore lowers to Warn counts as ignored: the ignore comment
+  gets its +1 reaction.
+- Other organizations see no change.
+- Requires `socketdev` 3.7.0.
+
 ## 2.15.8
 
 ### Changed: bump pinned Coana CLI to 15.15.10
