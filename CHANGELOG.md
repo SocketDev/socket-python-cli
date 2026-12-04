@@ -4,19 +4,54 @@
 
 ### Added
 
-- `--no-default-branch` prevents the scan from changing the repository's default
-  branch or updating a branch head, whatever git or the CI environment detects.
-  It is mutually exclusive with `--default-branch`.
+- Use `--no-default-branch` to prevent a scan from changing the repository's
+  default branch or updating a branch head. It is mutually exclusive with
+  `--default-branch`.
 
 ### Fixed
 
-- Automatic default-branch detection honors an explicitly scanned ref. When
-  `--branch` or `--commit-sha` names a different ref than the CI environment,
-  the scan is marked as the default branch only if that branch is the default
-  branch and that commit is on it. This applies to git detection and to the
-  `DEFAULT_BRANCH` variable with `--scm github`. With `--commit-sha`, the commit
-  message and committer fallback come from that commit when the checkout has it;
-  CI actor values still take precedence for the committer.
+- Automatic default-branch detection checks explicit scan refs against the
+  default branch. An explicit commit must be available in the checkout for
+  automatic promotion. When available, the selected commit supplies the commit
+  message and the Git fallback for the committer. CI actor settings retain
+  precedence.
+
+## 2.15.10
+
+### Added
+
+- Set `SOCKET_COANA_MIRROR_URL` to download the reachability engine through a
+  mirror of `storage.googleapis.com/socket-coana-cli`.
+
+### Changed: update the Docker image's PyPy to 8.1.1
+
+- The amd64 Docker image now ships PyPy `8.1.1` (Python 3.12), up from PyPy
+  `8.0.1`.
+
+### Changed: bump pinned Coana CLI to 15.15.12
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.11` to
+  `15.15.12`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.9
+
+### Changed: bump pinned Coana CLI to 15.15.11
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.10` to
+  `15.15.11`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.8
+
+### Changed: bump pinned Coana CLI to 15.15.10
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.9` to
+  `15.15.10`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
 
 ## 2.15.7
 
