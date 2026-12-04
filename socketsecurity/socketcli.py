@@ -264,7 +264,9 @@ def resolve_default_branch(config: CliConfig, scm, git_repo: Optional[Git]) -> b
     return detected and git_repo.explicit_ref_allows_default_branch()
 
 
-def request_branch_head(config: CliConfig, is_default_branch: bool, pull_request_run: bool) -> bool:
+def request_branch_head(
+    config: CliConfig, is_default_branch: bool, pull_request_run: bool, git_repo: Optional[Git]
+) -> bool:
     """
     Whether the scan asks the API to make it its branch's head (set_as_pending_head).
 
@@ -274,7 +276,9 @@ def request_branch_head(config: CliConfig, is_default_branch: bool, pull_request
     """
     if config.no_default_branch:
         return False
-    return is_default_branch or not pull_request_run
+    if is_default_branch:
+        return True
+    return not pull_request_run and not (git_repo is not None and git_repo.explicit_commit_is_missing)
 
 
 def build_socket_sdk(config: CliConfig) -> socketdev:
@@ -751,7 +755,9 @@ def main_code(config: Optional[CliConfig] = None):
             pull_request=pr_number,
             committers=config.committers,
             make_default_branch=is_default_branch,
-            set_as_pending_head=request_branch_head(config, is_default_branch, pull_request_run),
+            set_as_pending_head=request_branch_head(
+                config, is_default_branch, pull_request_run, git_repo
+            ),
             tmp=False,
             scan_type='socket_tier1' if config.reach else 'socket',
             workspace=config.workspace or None,

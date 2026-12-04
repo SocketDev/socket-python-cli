@@ -94,7 +94,6 @@ def test_scm_comparison_without_a_pr_number_does_not_request_the_head(
 
 
 def test_explicit_default_branch_on_a_pull_request_still_requests_the_head(cli_runtime):  # noqa: F811
-    # Unchanged from earlier releases: --default-branch marks the scan on any run.
     assert cli_runtime.run(["--pr-number", "42", "--default-branch"]) == 0
 
     params = _scan_params(cli_runtime)
@@ -111,3 +110,20 @@ def test_no_default_branch_does_not_request_the_head(cli_runtime, detected_defau
     params = _scan_params(cli_runtime)
     assert params.set_as_pending_head is False
     assert params.make_default_branch is False
+
+
+@pytest.mark.parametrize("force_default", [False, True], ids=["automatic", "explicit"])
+def test_missing_explicit_commit_requires_a_default_branch_override_to_request_the_head(
+        cli_runtime, force_default  # noqa: F811
+):
+    cli_runtime.git_repo.explicit_commit_is_missing = True
+    cli_runtime.git_repo.explicit_ref_allows_default_branch = lambda: False
+    flags = ["--branch", "release/1.0"]
+    if force_default:
+        flags.append("--default-branch")
+
+    assert cli_runtime.run(flags) == 0
+
+    params = _scan_params(cli_runtime)
+    assert params.make_default_branch is force_default
+    assert params.set_as_pending_head is force_default

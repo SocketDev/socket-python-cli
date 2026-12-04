@@ -104,6 +104,19 @@ def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_clone
     assert _flags(_scan_params(cli_runtime)) == (False, True)
 
 
+def test_scm_detection_requires_explicit_ci_commit_in_checkout(
+        cli_runtime, github_dispatch_on_develop, monkeypatch  # noqa: F811
+):
+    missing_sha = "f" * 40
+    monkeypatch.setenv("GITHUB_SHA", missing_sha)
+
+    assert github_dispatch_on_develop(["--commit-sha", missing_sha]) == 0
+
+    params = _scan_params(cli_runtime)
+    assert params.commit_hash == missing_sha
+    assert _flags(params) == (False, False)
+
+
 def test_scm_detection_still_marks_the_default_branch_run(
         cli_runtime, github_dispatch_on_develop  # noqa: F811
 ):

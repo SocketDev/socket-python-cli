@@ -512,33 +512,40 @@ class Git:
             return False
 
     def apply_explicit_ref(self, branch: str | None, commit_sha: str | None) -> None:
-        """
-        Record a --branch or --commit-sha that names a different ref than the CI
-        variables describe (a workflow_run job that checks out a release tag, for
-        example). When the checkout has the named commit, it supplies the commit
-        message, author and committer. Changed-file detection is left as is.
-        """
+        """Record explicit scan refs and use the selected commit's local metadata."""
         self._explicit_branch = branch if branch and branch != self.branch else None
         self._explicit_commit_sha = None
         self._explicit_commit_found = False
-        # Compare with the commit CI names, even when the clone lacks it and
-        # self.commit fell back to HEAD.
-        ci_commit = (self._ci_sha or self.commit.hexsha).lower()
-        if commit_sha and not ci_commit.startswith(commit_sha.lower()):
-            self._explicit_commit_sha = commit_sha
-            try:
-                commit = self.repo.commit(
-                    self.repo.git.rev_parse("--verify", f"{commit_sha}^{{commit}}")
-                )
-            except Exception as error:
-                log.debug(f"--commit-sha {commit_sha} is not in the local checkout: {error}")
-                return
-            self._explicit_commit_found = True
-            self.commit = commit
-            self.author = commit.author
-            self.commit_sha = commit.binsha
-            self.commit_message = commit.message
-            self.committer = commit.committer
+        if not commit_sha:
+            return
+
+        requested_sha = commit_sha.lower()
+        selected_sha = self.commit.hexsha
+        ci_sha = (self._ci_sha or selected_sha).lower()
+        # Git can fall back to HEAD when the commit named by CI is unavailable.
+        if ci_sha.startswith(requested_sha) and selected_sha.startswith(requested_sha):
+            return
+
+        self._explicit_commit_sha = commit_sha
+        try:
+            commit = self.repo.commit(
+                self.repo.git.rev_parse("--verify", f"{commit_sha}^{{commit}}")
+            )
+        except Exception as error:
+            log.debug(f"--commit-sha {commit_sha} is not in the local checkout: {error}")
+            return
+
+        self._explicit_commit_found = True
+        self.commit = commit
+        self.author = commit.author
+        self.commit_sha = commit.binsha
+        self.commit_message = commit.message
+        self.committer = commit.committer
+
+    @property
+    def explicit_commit_is_missing(self) -> bool:
+        """Whether the requested commit could not be resolved in the checkout."""
+        return bool(self._explicit_commit_sha and not self._explicit_commit_found)
 
     def explicit_ref_allows_default_branch(self) -> bool:
         """
@@ -547,7 +554,7 @@ class Git:
         in the checkout and on the default branch.
         """
         commit_sha = self._explicit_commit_sha
-        if commit_sha and not self._explicit_commit_found:
+        if self.explicit_commit_is_missing:
             log.info(
                 f"--commit-sha {commit_sha} is not in the local checkout, so the scan "
                 "is not treated as the default branch. Pass --default-branch to mark it."
