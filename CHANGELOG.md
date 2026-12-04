@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.11
+
+### Changed: update the Docker image's PyPy to 8.1.1
+
+- The amd64 Docker image now ships PyPy `8.1.1` (Python 3.12), up from PyPy
+  `8.0.1`.
+
 ## 2.15.10
 
 ### Changed: bump pinned Coana CLI to 15.15.12
