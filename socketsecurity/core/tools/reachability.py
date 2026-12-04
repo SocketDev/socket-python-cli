@@ -419,7 +419,7 @@ class ReachabilityAnalyzer:
             ) as response:
                 if 400 <= response.status_code < 500:
                     raise _DownloadRefused(f"{host} refused the Coana CLI URL with status {response.status_code}")
-                # raise_for_status would show the URL, with the mirror's credentials and the signature.
+                # The URL holds the signature, and a mirror's URL may carry credentials.
                 if not response.ok:
                     raise Exception(f"{host} responded with status {response.status_code} to the Coana CLI download")
                 digest = hashlib.sha256()

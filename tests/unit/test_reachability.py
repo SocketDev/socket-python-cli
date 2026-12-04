@@ -2,8 +2,7 @@
 
 A fake cli-wrapper.mjs is installed into a temporary cache with the real coana-cache.mjs. The
 fake records the args, cwd and environment it was run with. The tests of downloads through the
-mirror that SOCKET_COANA_MIRROR_URL names mock the Socket API and the download, and start from an
-empty cache.
+mirror that SOCKET_COANA_MIRROR_URL names mock the Socket API and the download.
 """
 import hashlib
 import io
