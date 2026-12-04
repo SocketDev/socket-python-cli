@@ -7,6 +7,11 @@
 - Set `SOCKET_COANA_MIRROR_URL` to download the reachability engine through a
   mirror of `storage.googleapis.com/socket-coana-cli`.
 
+### Changed: update the Docker image's PyPy to 8.1.1
+
+- The amd64 Docker image now ships PyPy `8.1.1` (Python 3.12), up from PyPy
+  `8.0.1`.
+
 ### Changed: bump pinned Coana CLI to 15.15.12
 
 - Bumped the pinned reachability engine (the Coana CLI) from `15.15.11` to
