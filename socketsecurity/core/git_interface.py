@@ -34,6 +34,9 @@ class Git:
         self.base_commit_sha = base_commit_sha
         self._fetched_ref_commits = {}
         self._default_branch_name: str | None = None
+        self._explicit_branch: str | None = None
+        self._explicit_commit_sha: str | None = None
+        self._explicit_commit_found = False
         self.ensure_safe_directory(path)
         self.repo = Repo(path)
         assert self.repo
@@ -54,6 +57,7 @@ class Git:
             ((source, sha) for source, sha in ci_commits if sha),
             (None, None),
         )
+        self._ci_sha = ci_sha
         
         if ci_sha:
             try:
@@ -506,6 +510,70 @@ class Git:
         except Exception as error:
             log.debug(f"Error determining if commit and branch are default: {error}")
             return False
+
+    def apply_explicit_ref(self, branch: str | None, commit_sha: str | None) -> None:
+        """Record explicit scan refs and use the selected commit's local metadata."""
+        self._explicit_branch = branch if branch and branch != self.branch else None
+        self._explicit_commit_sha = None
+        self._explicit_commit_found = False
+        if not commit_sha:
+            return
+
+        requested_sha = commit_sha.lower()
+        selected_sha = self.commit.hexsha
+        ci_sha = (self._ci_sha or selected_sha).lower()
+        # Git can fall back to HEAD when the commit named by CI is unavailable.
+        if ci_sha.startswith(requested_sha) and selected_sha.startswith(requested_sha):
+            return
+
+        self._explicit_commit_sha = commit_sha
+        try:
+            commit = self.repo.commit(
+                self.repo.git.rev_parse("--verify", f"{commit_sha}^{{commit}}")
+            )
+        except Exception as error:
+            log.debug(f"--commit-sha {commit_sha} is not in the local checkout: {error}")
+            return
+
+        self._explicit_commit_found = True
+        self.commit = commit
+        self.author = commit.author
+        self.commit_sha = commit.binsha
+        self.commit_message = commit.message
+        self.committer = commit.committer
+
+    @property
+    def explicit_commit_is_missing(self) -> bool:
+        """Whether the requested commit could not be resolved in the checkout."""
+        return bool(self._explicit_commit_sha and not self._explicit_commit_found)
+
+    def explicit_ref_allows_default_branch(self) -> bool:
+        """
+        Whether the ref recorded by apply_explicit_ref can be the default branch:
+        the named branch must be the default branch and the named commit must be
+        in the checkout and on the default branch.
+        """
+        commit_sha = self._explicit_commit_sha
+        if self.explicit_commit_is_missing:
+            log.info(
+                f"--commit-sha {commit_sha} is not in the local checkout, so the scan "
+                "is not treated as the default branch. Pass --default-branch to mark it."
+            )
+            return False
+        if commit_sha and not self.is_commit_on_default_branch():
+            log.info(
+                f"--commit-sha {commit_sha} is not on the default branch, so the scan "
+                "is not treated as the default branch"
+            )
+            return False
+        branch = self._explicit_branch
+        if branch and branch != self.get_default_branch_name():
+            log.info(
+                f"--branch {branch} is not the default branch "
+                f"{self.get_default_branch_name()}, so the scan is not treated as the default branch"
+            )
+            return False
+        return True
 
     @property
     def commit_str(self) -> str:

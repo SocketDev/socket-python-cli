@@ -11,8 +11,10 @@ import tarfile
 import tempfile
 from dataclasses import dataclass
 from typing import Any, Dict, Final, List, Mapping, Optional
+from urllib.parse import unquote, urlsplit
 
 import requests
+from urllib3.util import parse_url
 
 from socketsecurity import USER_AGENT, __version__
 from socketsecurity.core.cli_client import CliClient
@@ -22,13 +24,15 @@ log = logging.getLogger(__name__)
 # Pinned Coana CLI version. Bumped deliberately per Python CLI release so the
 # reachability engine version only changes through a standard pip upgrade (advance notice).
 # Pass --reach-version latest to opt into the newest published version instead.
-DEFAULT_COANA_CLI_VERSION: Final = "15.15.9"
+DEFAULT_COANA_CLI_VERSION: Final = "15.15.12"
 
 # Vendored from coana-package-manager, where it is generated; the only code that may read or
 # write the cache Coana shares with the Socket CLIs. See "Launching Coana" in that repo's
 # packages/cli/docs/gcs-releases.md.
 _COANA_CACHE_SCRIPT: Final = pathlib.Path(__file__).with_name("coana-cache.mjs")
 _COANA_COMPONENT: Final = "cli"
+# SOCKET_COANA_MIRROR_URL replaces this prefix of the signed URLs.
+_COANA_BUCKET_URL: Final = "https://storage.googleapis.com/socket-coana-cli/"
 _NOT_CACHED_EXIT_CODE: Final = 4
 
 _EXACT_VERSION: Final = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?")
@@ -73,6 +77,54 @@ class _CoanaArtifacts:
         ):
             return None
         return cls(version=version, cli=_CoanaComponent(sha256=sha256, size=size, url=url))
+
+
+@dataclass(frozen=True)
+class _CoanaMirror:
+    """A mirror of Coana's bucket, which SOCKET_COANA_MIRROR_URL names.
+
+    "Downloading through a mirror" in coana-package-manager's packages/cli/docs/gcs-releases.md
+    specifies the rule.
+    """
+
+    # Ends in "/".
+    base_url: str
+
+    @classmethod
+    def parse(cls, value: Optional[str]) -> Optional["_CoanaMirror"]:
+        """The mirror ``value`` names, or None when it is unset or empty."""
+        if not value:
+            return None
+        try:
+            parts = urlsplit(value)
+            # Raises ValueError for an invalid port.
+            parts.port
+        except ValueError:
+            parts = None
+        # urlsplit drops a bare "?" or "#".
+        if (
+            parts is None
+            or parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or "?" in value
+            or "#" in value
+        ):
+            # The value may carry credentials.
+            raise Exception("SOCKET_COANA_MIRROR_URL must be an http or https URL without a query or fragment.")
+        return cls(value if value.endswith("/") else f"{value}/")
+
+    def download_url(self, signed_url: str) -> str:
+        """Where to download ``signed_url`` from. The query, which holds the signature, is kept."""
+        rest = signed_url.removeprefix(_COANA_BUCKET_URL)
+        # A dot segment could climb out of the bucket, or out of the mirror's base URL.
+        if rest == signed_url or any(
+            unquote(segment) in (".", "..") for segment in rest.partition("?")[0].split("/")
+        ):
+            raise Exception(
+                f"Socket provided the Coana CLI at {signed_url.partition('?')[0]}, "
+                f"outside {_COANA_BUCKET_URL}, which SOCKET_COANA_MIRROR_URL mirrors."
+            )
+        return self.base_url + rest
 
 
 class _DownloadRefused(Exception):
@@ -356,18 +408,20 @@ class ReachabilityAnalyzer:
             return artifacts
 
         def download(component: _CoanaComponent, dest: pathlib.Path) -> None:
+            url = component.url if mirror is None else mirror.download_url(component.url)
+            host = parse_url(url).netloc
             with requests.get(
-                component.url,
+                url,
                 headers={"User-Agent": USER_AGENT},
                 stream=True,
                 timeout=_DOWNLOAD_TIMEOUT,
                 verify=not self.client.config.allow_unverified_ssl,
             ) as response:
                 if 400 <= response.status_code < 500:
-                    raise _DownloadRefused(
-                        f"The download host refused the Coana CLI URL with status {response.status_code}"
-                    )
-                response.raise_for_status()
+                    raise _DownloadRefused(f"{host} refused the Coana CLI URL with status {response.status_code}")
+                # The URL holds the signature, and a mirror's URL may carry credentials.
+                if not response.ok:
+                    raise Exception(f"{host} responded with status {response.status_code} to the Coana CLI download")
                 digest = hashlib.sha256()
                 received = 0
                 with dest.open("wb") as f:
@@ -397,6 +451,8 @@ class ReachabilityAnalyzer:
         if artifacts.version != version_spec and (cached := lookup(artifacts.version)):
             return cached
 
+        # Parsed only once a download is certain, so a warm cache never trips on a stale value.
+        mirror = _CoanaMirror.parse(env.get("SOCKET_COANA_MIRROR_URL"))
         log.info(f"Downloading the Coana CLI {artifacts.version}...")
         with tempfile.TemporaryDirectory(prefix="socket-coana-cli-") as tmp:
             tarball = pathlib.Path(tmp, "cli.tar.gz")

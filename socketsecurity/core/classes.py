@@ -383,12 +383,7 @@ class Issue:
         return ""
 
     def advisory_ids(self) -> List[str]:
-        """Every distinct GHSA and CVE identifier on the alert, GHSA first.
-
-        IDs keep the spelling the API sent. advisory_id() still returns a single
-        ID because consolidation_key() depends on it; this list is for display,
-        where an alert that carries both a GHSA and a CVE should show both.
-        """
+        """Return distinct advisory IDs for display, using the API spelling and GHSA first."""
         props = getattr(self, "props", None) or {}
         ids: List[str] = []
         seen = set()
