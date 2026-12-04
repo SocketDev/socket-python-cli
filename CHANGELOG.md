@@ -2,6 +2,11 @@
 
 ## 2.15.10
 
+### Added
+
+- Set `SOCKET_COANA_MIRROR_URL` to download the reachability engine through a
+  mirror of `storage.googleapis.com/socket-coana-cli`.
+
 ### Changed: bump pinned Coana CLI to 15.15.12
 
 - Bumped the pinned reachability engine (the Coana CLI) from `15.15.11` to
