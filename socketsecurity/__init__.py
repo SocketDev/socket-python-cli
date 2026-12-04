@@ -1,4 +1,4 @@
 __author__ = 'socket.dev'
-__version__ = '2.15.11'
+__version__ = '2.15.10'
 USER_AGENT_NAME = 'socket-python-cli'
 USER_AGENT = f'{USER_AGENT_NAME}/{__version__}'
