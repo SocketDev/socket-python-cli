@@ -13,6 +13,8 @@
 - Full scans of tracked branches can update branch heads, so findings from
   those branches can appear on the organization Alerts page after upgrade.
   Use `--no-default-branch` to opt a scan out.
+- PR and MR security comments link available GHSA and CVE IDs to their public
+  advisory pages.
 
 ### Fixed
 

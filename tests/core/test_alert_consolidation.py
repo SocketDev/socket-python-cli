@@ -133,8 +133,8 @@ def test_pr_comment_rows_name_the_advisory():
 
     comment = Messages.security_comment_template(diff)
 
-    assert "Critical CVE (GHSA-AAAA-AAAA-AAAA)" in comment
-    assert "Critical CVE (GHSA-BBBB-BBBB-BBBB)" in comment
+    assert 'Critical CVE (<a href="https://github.com/advisories/GHSA-aaaa-aaaa-aaaa">GHSA-aaaa-aaaa-aaaa</a>)' in comment
+    assert 'Critical CVE (<a href="https://github.com/advisories/GHSA-bbbb-bbbb-bbbb">GHSA-bbbb-bbbb-bbbb</a>)' in comment
 
 
 def test_title_already_naming_the_advisory_is_left_alone():
