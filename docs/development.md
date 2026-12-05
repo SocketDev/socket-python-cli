@@ -89,8 +89,17 @@ GitLab:
 python -m venv .venv
 source .venv/bin/activate
 uv sync
+```
+
+## Version-sync hook
+
+Install `pre-commit` outside the project's virtual environment. If your existing
+hook was installed from `.venv`, reinstall it with the commands below so it
+continues to work after `uv sync` removes the project copy of `pre-commit`.
+
+```bash
 uv tool install pre-commit
-pre-commit install
+"$(uv tool dir --bin)/pre-commit" install
 ```
 
 ## Related docs

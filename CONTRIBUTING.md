@@ -11,6 +11,9 @@ dependencies:
 uv sync --all-extras
 ```
 
+To install or migrate the version-sync Git hook, see the
+[development guide](docs/development.md#version-sync-hook).
+
 Before opening a pull request, run:
 
 ```bash
@@ -44,11 +47,19 @@ needs testing:
   `socketdev/cli:pr-<pull-request-number>` image to Docker Hub and adds or
   updates a pull request comment with the image tag.
 
-Previews are limited to open pull requests whose branches belong to this
-repository. Each label is handled as a separate event, so applying both labels
-starts two workflow runs.
+Both label-triggered and manually dispatched previews are limited to open pull
+requests whose branches belong to this repository. Each label starts a separate
+run. Preview runs for the same pull request wait in a queue so both labels can
+publish when a preview is already running.
 
 The workflow reacts when a label is added; pushing another commit while the
 label remains on the pull request does not publish a new preview. To publish the
 new pull request head or retry a failed publication, remove the relevant label
 and apply it again.
+
+Maintainers can also open **Actions > Publish PR Preview > Run workflow**, run
+it from the repository's default branch, enter the pull request number, and
+choose whether to publish to TestPyPI, Docker Hub, or both. When testing the CLI
+against an SDK preview, enter the exact TestPyPI `socketdev` prerelease in
+`sdk_preview_version`; publish the SDK preview first and allow time for
+TestPyPI to expose it before starting the CLI Docker preview.
