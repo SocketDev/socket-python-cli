@@ -80,7 +80,10 @@ def cli_runtime(monkeypatch):
         socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock())
     )
     git_repo = SimpleNamespace(
-        changed_files=["README.md"], is_default_branch=False, remote_url=None
+        changed_files=["README.md"],
+        is_default_branch=False,
+        remote_url=None,
+        explicit_ref_allows_default_branch=lambda: True,
     )
     in_git_repo = {"value": True}
 

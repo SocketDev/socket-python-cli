@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.16.0
+
+### Added
+
+- Use `--no-default-branch` to prevent a scan from changing the repository's
+  default branch or updating a branch head. It is mutually exclusive with
+  `--default-branch`.
+
+### Fixed
+
+- Automatic default-branch detection checks explicit scan refs against the
+  default branch, including qualified branch refs such as `refs/heads/main`.
+  An explicit commit must be available in the checkout for automatic promotion.
+  The selected commit supplies the commit message and Git committer fallback
+  when available. CI actor settings retain precedence.
+
 ## 2.15.10
 
 ### Added

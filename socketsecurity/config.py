@@ -167,6 +167,7 @@ class CliConfig:
     pr_number_explicit: bool = False
     commit_message: Optional[str] = None
     default_branch: bool = False
+    no_default_branch: bool = False
     target_path: str = "./"
     scm: str = "api"
     sbom_file: Optional[str] = None
@@ -345,6 +346,7 @@ class CliConfig:
             'pr_number_explicit': pr_number_explicit,
             'commit_message': commit_message,
             'default_branch': args.default_branch,
+            'no_default_branch': args.no_default_branch,
             'target_path': os.path.expanduser(args.target_path),
             'scm': args.scm,
             'sbom_file': args.sbom_file,
@@ -510,6 +512,8 @@ class CliConfig:
         # this also catches both values arriving via a --config file.
         if args.base_scan_id and args.base_commit_sha:
             _usage_error("--base-scan-id and --base-commit-sha are mutually exclusive")
+        if args.default_branch and args.no_default_branch:
+            _usage_error("--default-branch and --no-default-branch are mutually exclusive")
 
         if args.sarif_scope == "full" and not args.reach:
             _usage_error("--sarif-scope full requires --reach to be specified")
@@ -785,17 +789,26 @@ def create_argument_parser() -> argparse.ArgumentParser:
 
     # Branch and Scan Configuration
     config_group = parser.add_argument_group('Branch and Scan Configuration')
-    config_group.add_argument(
+    default_branch_group = config_group.add_mutually_exclusive_group()
+    default_branch_group.add_argument(
         "--default-branch",
         dest="default_branch",
         action="store_true",
         help="Make this branch the default branch"
     )
-    config_group.add_argument(
+    default_branch_group.add_argument(
         "--default_branch",
         dest="default_branch",
         action="store_true",
         help=argparse.SUPPRESS
+    )
+    default_branch_group.add_argument(
+        "--no-default-branch",
+        dest="no_default_branch",
+        action="store_true",
+        help="Prevent the scan from changing the repository's default branch or updating a "
+             "branch head, whatever git or the CI environment detects. Mutually exclusive "
+             "with --default-branch."
     )
     # Deprecated no-op, still accepted so existing pipelines don't fail to parse.
     config_group.add_argument(
