@@ -1,12 +1,103 @@
 # Changelog
 
-## 2.15.2
+## 2.15.11
 
 ### Changed: retry the PyPI lookup in the version check
 
 - The `check_version` CI job now retries the PyPI request on connection
-  errors, timeouts and HTTP 5xx, and says when a failure is PyPI's rather
-  than the PR's version. No change to the CLI itself.
+  errors, timeouts, HTTP 429 and HTTP 5xx, and says when a failure is PyPI's
+  rather than the PR's version. No change to the CLI itself.
+
+## 2.15.10
+
+### Added
+
+- Set `SOCKET_COANA_MIRROR_URL` to download the reachability engine through a
+  mirror of `storage.googleapis.com/socket-coana-cli`.
+
+### Changed: update the Docker image's PyPy to 8.1.1
+
+- The amd64 Docker image now ships PyPy `8.1.1` (Python 3.12), up from PyPy
+  `8.0.1`.
+
+### Changed: bump pinned Coana CLI to 15.15.12
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.11` to
+  `15.15.12`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.9
+
+### Changed: bump pinned Coana CLI to 15.15.11
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.10` to
+  `15.15.11`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.8
+
+### Changed: bump pinned Coana CLI to 15.15.10
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.9` to
+  `15.15.10`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.7
+
+### Changed: bump pinned Coana CLI to 15.15.9
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.8` to
+  `15.15.9`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.6
+
+### Changed: bump pinned Coana CLI to 15.15.8
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.7` to
+  `15.15.8`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.5
+
+### Changed: bump pinned Coana CLI to 15.15.7
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.6` to
+  `15.15.7`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.4
+
+### Changed: bump pinned Coana CLI to 15.15.6
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.5` to
+  `15.15.6`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.3
+
+### Changed: bump pinned Coana CLI to 15.15.5
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.4` to
+  `15.15.5`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.2
+
+### Changed: bump pinned Coana CLI to 15.15.4
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.3` to
+  `15.15.4`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
 
 ## 2.15.1
 

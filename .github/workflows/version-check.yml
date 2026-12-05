@@ -77,9 +77,9 @@ jobs:
 
           # This is a required check, so a dropped connection to PyPI would
           # otherwise block the merge until someone reruns the job. Retry
-          # network errors, timeouts and 5xx responses, and if PyPI still can't
-          # be read, say so instead of failing with a bare traceback that looks
-          # like a version problem. OSError covers URLError, timeouts and SSL
+          # network errors, timeouts, rate limits (429) and 5xx responses, and
+          # if PyPI still can't be read, say so instead of failing with a bare
+          # traceback that looks like a version problem. OSError covers URLError, timeouts and SSL
           # errors; HTTPException covers a response cut off mid-read, which
           # urllib doesn't wrap in URLError.
           pypi_url = "https://pypi.org/pypi/socketsecurity/json"
@@ -91,7 +91,7 @@ jobs:
                       pypi_data = json.load(response)
                   break
               except urllib.error.HTTPError as exc:
-                  if exc.code < 500:
+                  if exc.code < 500 and exc.code != 429:
                       print(
                           f"❌ PyPI returned HTTP {exc.code} for {pypi_url}, so the "
                           f"latest published version couldn't be read. This is "
