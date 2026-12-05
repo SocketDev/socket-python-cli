@@ -228,6 +228,8 @@ def apply_git_context(config: CliConfig) -> Tuple[bool, Optional[Git]]:
     except NoSuchPathError:
         raise Exception(f"Unable to find path {config.target_path}")
 
+    if config.branch:
+        config.branch = git_repo.scan_branch_name(config.branch)
     git_repo.apply_explicit_ref(config.branch, config.commit_sha)
     if not config.repo:
         config.repo = git_repo.repo_name

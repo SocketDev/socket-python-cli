@@ -728,6 +728,8 @@ Without either flag, the CLI marks the scan when automatic detection finds the d
 
 When `--branch` or `--commit-sha` names a different ref than the CI variables, automatic detection also checks the ref you passed. The scan is marked only when that branch is the default branch and that commit is in the checkout and reachable from the default branch. An explicit commit that is missing from the checkout disqualifies automatic detection, even when it matches the SHA reported by CI. These flags never turn detection on.
 
+In a Git checkout, `--branch refs/heads/main` and `--branch refs/remotes/origin/main` are recorded as `main`. The shorthand `origin/main` also resolves to `main` when Git recognizes it as the remote-tracking branch. A branch literally named `origin/main` keeps its name.
+
 The commit check is reachability, so an older commit already in the default branch's history can still qualify: for example, a release tag that was merged back into the default branch, scanned with `--commit-sha` and no `--branch`. Pass `--no-default-branch` when a scan of such a ref must not change the default branch.
 
 With `--commit-sha`, that commit supplies the commit message (unless `--commit-message` is set) and the git fallback for the committer, when the checkout has it. `--committers` and CI actor values (`GITHUB_ACTOR`, `GITLAB_USER_LOGIN`, `BITBUCKET_STEP_TRIGGERER_UUID`) still take precedence over the commit's committer.
