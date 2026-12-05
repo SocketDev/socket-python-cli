@@ -3,35 +3,14 @@ name: Publish PR Preview
 on:
   pull_request:
     types: [labeled]
-  workflow_dispatch:
-    inputs:
-      pr_number:
-        description: Pull request number to publish
-        required: true
-        type: string
-      publish_test_pypi:
-        description: Publish the Python package to TestPyPI
-        required: true
-        default: true
-        type: boolean
-      publish_docker:
-        description: Publish socketdev/cli:pr-<number> to Docker Hub
-        required: true
-        default: false
-        type: boolean
-      sdk_preview_version:
-        description: Optional exact TestPyPI socketdev prerelease for the Docker image
-        required: false
-        type: string
 
 concurrency:
-  group: publish-pr-preview-${{ github.event.pull_request.number || github.run_id }}
+  group: publish-pr-preview-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
   context:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
       (github.event.label.name == 'publish-preview' ||
       github.event.label.name == 'publish-docker-preview') &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -48,26 +27,13 @@ jobs:
         id: context
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
-          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
-          WORKFLOW_REF: ${{ github.ref }}
         with:
           script: |
-            const rawPrNumber = context.eventName === 'workflow_dispatch'
-              ? process.env.INPUT_PR_NUMBER
-              : process.env.EVENT_PR_NUMBER;
+            const rawPrNumber = process.env.EVENT_PR_NUMBER;
             if (!/^[1-9][0-9]*$/.test(rawPrNumber || '')) {
               core.setFailed('Pull request number must contain ASCII digits only.');
               return;
-            }
-
-            if (context.eventName === 'workflow_dispatch') {
-              const defaultRef = `refs/heads/${process.env.DEFAULT_BRANCH}`;
-              if (process.env.WORKFLOW_REF !== defaultRef) {
-                core.setFailed(`Run manual previews from ${defaultRef}.`);
-                return;
-              }
             }
 
             const prNumber = Number(rawPrNumber);
@@ -162,9 +128,7 @@ jobs:
 
   publish-package:
     needs: [context, build]
-    if: >-
-      github.event.label.name == 'publish-preview' ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_test_pypi)
+    if: github.event.label.name == 'publish-preview'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -228,9 +192,7 @@ jobs:
 
   publish-docker:
     needs: [context, build]
-    if: >-
-      github.event.label.name == 'publish-docker-preview' ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_docker)
+    if: github.event.label.name == 'publish-docker-preview'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -274,8 +236,6 @@ jobs:
           # arm64 layer builds under emulation, so expect roughly double the runtime.
           platforms: linux/amd64,linux/arm64
           tags: socketdev/cli:pr-${{ needs.context.outputs.pr_number }}
-          build-args: |
-            SDK_PREVIEW_VERSION=${{ inputs.sdk_preview_version }}
 
       - name: Comment on pull request
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
