@@ -192,24 +192,28 @@ def _build_epss(props: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# CVSS base metrics, as (FOSSA metric name, Socket alert prop key).
+_CVSS_METRIC_FIELDS = (
+    ("Attack Vector", "attackVector"),
+    ("Attack Complexity", "attackComplexity"),
+    ("Privileges Required", "privilegesRequired"),
+    ("User Interaction", "userInteraction"),
+    ("Scope", "scope"),
+    ("Confidentiality Impact", "confidentialityImpact"),
+    ("Integrity Impact", "integrityImpact"),
+    ("Availability Impact", "availabilityImpact"),
+)
+
+
 def _build_metrics(props: dict[str, Any]) -> list[dict[str, Any]]:
     metrics = props.get("metrics")
     if isinstance(metrics, list):
         return metrics
 
-    metric_map = [
-        ("Attack Vector", props.get("attackVector")),
-        ("Attack Complexity", props.get("attackComplexity")),
-        ("Privileges Required", props.get("privilegesRequired")),
-        ("User Interaction", props.get("userInteraction")),
-        ("Scope", props.get("scope")),
-        ("Confidentiality Impact", props.get("confidentialityImpact")),
-        ("Integrity Impact", props.get("integrityImpact")),
-        ("Availability Impact", props.get("availabilityImpact")),
-    ]
+    metric_values = ((name, props.get(key)) for name, key in _CVSS_METRIC_FIELDS)
     return [
         {"name": name, "value": value}
-        for name, value in metric_map
+        for name, value in metric_values
         if value not in (None, "")
     ]
 

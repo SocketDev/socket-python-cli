@@ -142,6 +142,30 @@ def test_fossa_report_payload_vulnerability_shape_is_stable():
     assert generated_vulnerability["source"]["packageManager"] == "pip"
     assert generated_vulnerability["vulnId"] == "GHSA-9hjg-9r4m-mvj7"
     assert generated_vulnerability["cve"] == "CVE-2024-47081"
+    expected_metrics = [
+        {"name": "Attack Vector", "value": "Network"},
+        {"name": "Attack Complexity", "value": "High"},
+        {"name": "Privileges Required", "value": "None"},
+        {"name": "User Interaction", "value": "Required"},
+        {"name": "Scope", "value": "Unchanged"},
+        {"name": "Confidentiality Impact", "value": "High"},
+        {"name": "Integrity Impact", "value": "None"},
+        {"name": "Availability Impact", "value": "None"},
+    ]
+    assert generated_vulnerability["metrics"] == expected_metrics
+
+    diff.new_alerts[0].props["attackComplexity"] = ""
+    del diff.new_alerts[0].props["availabilityImpact"]
+    assert build_fossa_report_payload(diff, config)["vulnerability"][0]["metrics"] == [
+        metric
+        for metric in expected_metrics
+        if metric["name"] not in {"Attack Complexity", "Availability Impact"}
+    ]
+
+    diff.new_alerts[0].props["metrics"] = [{"name": "Attack Vector", "value": "Local"}]
+    assert build_fossa_report_payload(diff, config)["vulnerability"][0]["metrics"] == [
+        {"name": "Attack Vector", "value": "Local"},
+    ]
 
 
 def test_project_metadata_uses_dollar_revision_separator():
