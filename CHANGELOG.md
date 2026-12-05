@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.16.1
+
+### Changed: retry the PyPI lookup in the version check
+
+- The `check_version` CI job retries connection errors, timeouts, unreadable
+  responses, HTTP 429, and HTTP 5xx. It honors PyPI's `Retry-After` header
+  within its retry limits and reports PyPI lookup failures in the job log
+  and PR comment.
+
 ## 2.16.0
 
 ### Added
