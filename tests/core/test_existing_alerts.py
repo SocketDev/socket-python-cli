@@ -454,7 +454,7 @@ def test_every_same_severity_advisory_on_an_unchanged_package_is_kept(core, capl
     comment = Messages.security_comment_template(diff, _config())
     assert "Existing alerts (6)" in comment
     for ghsa, _ in HANDLEBARS_CRITICAL_ADVISORIES:
-        assert ghsa.upper() in comment
+        assert f'<a href="https://github.com/advisories/{ghsa}">{ghsa}</a>' in comment
 
 
 @pytest.mark.parametrize("triaged_action", ["ignore", "monitor"])

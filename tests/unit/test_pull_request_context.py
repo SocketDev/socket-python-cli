@@ -1,6 +1,7 @@
 import pytest
 
 from socketsecurity.core.pull_request import (
+    is_pull_request_environment,
     parse_pull_request_number,
     repository_owner,
     resolve_pull_request_context,
@@ -334,3 +335,35 @@ def test_resolve_repository_url(scm, env, remote_url, expected):
 )
 def test_repository_owner(url, owner):
     assert repository_owner(url) == owner
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"GITHUB_EVENT_NAME": "pull_request"},
+        {"GITHUB_EVENT_NAME": "pull_request_target"},
+        {"GITHUB_REF": "refs/pull/7/merge"},
+        {"CI_MERGE_REQUEST_IID": "3"},
+        {"CI_PIPELINE_SOURCE": "merge_request_event"},
+        {"BITBUCKET_PR_ID": "12"},
+        {"BUILDKITE_PULL_REQUEST": "42"},
+        {"BUILD_REASON": "PullRequest"},
+        {"SYSTEM_PULLREQUEST_PULLREQUESTID": "9"},
+    ],
+)
+def test_pull_request_environments_are_detected_without_a_number(env):
+    assert is_pull_request_environment(env) is True
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/release/1.0"},
+        {"CI_PIPELINE_SOURCE": "push"},
+        {"BUILDKITE_PULL_REQUEST": "false"},
+        {"BUILD_REASON": "IndividualCI"},
+    ],
+)
+def test_branch_environments_are_not_pull_requests(env):
+    assert is_pull_request_environment(env) is False

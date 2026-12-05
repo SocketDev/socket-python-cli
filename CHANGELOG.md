@@ -1,12 +1,36 @@
 # Changelog
 
-## 2.15.11
+## 2.16.1
 
 ### Changed: retry the PyPI lookup in the version check
 
 - The `check_version` CI job now retries the PyPI request on connection
   errors, timeouts, HTTP 429 and HTTP 5xx, and says when a failure is PyPI's
   rather than the PR's version. No change to the CLI itself.
+
+## 2.16.0
+
+### Added
+
+- Use `--no-default-branch` to prevent a scan from changing the repository's
+  default branch or updating a branch head. It is mutually exclusive with
+  `--default-branch`.
+
+### Changed
+
+- Full scans of tracked branches can update branch heads, so findings from
+  those branches can appear on the organization Alerts page after upgrade.
+  Use `--no-default-branch` to opt a scan out.
+- PR and MR security comments link available GHSA and CVE IDs to their public
+  advisory pages.
+
+### Fixed
+
+- Automatic default-branch detection checks explicit scan refs against the
+  default branch, including qualified branch refs such as `refs/heads/main`.
+  An explicit commit must be available in the checkout for automatic promotion.
+  The selected commit supplies the commit message and Git committer fallback
+  when available. CI actor settings retain precedence.
 
 ## 2.15.10
 
