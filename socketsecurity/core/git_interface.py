@@ -511,6 +511,28 @@ class Git:
             log.debug(f"Error determining if commit and branch are default: {error}")
             return False
 
+    def scan_branch_name(self, branch: str) -> str:
+        """Resolve a qualified branch ref to the branch name used by scan requests."""
+        for prefix in ("refs/heads/", "refs/remotes/origin/"):
+            if branch.startswith(prefix):
+                return branch.removeprefix(prefix)
+
+        if not branch.startswith("origin/"):
+            return branch
+
+        # Shorthand can also be a literal branch name, such as origin/main.
+        if (
+            branch == self.branch
+            or branch in self.repo.heads
+            or self._resolve_ref(f"refs/remotes/origin/{branch}")
+        ):
+            return branch
+
+        name = branch.removeprefix("origin/")
+        if name == self.branch or self._resolve_ref(f"refs/remotes/{branch}"):
+            return name
+        return branch
+
     def apply_explicit_ref(self, branch: str | None, commit_sha: str | None) -> None:
         """Record explicit scan refs and use the selected commit's local metadata."""
         self._explicit_branch = branch if branch and branch != self.branch else None
