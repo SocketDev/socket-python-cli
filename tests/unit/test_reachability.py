@@ -1,14 +1,23 @@
 """Tests for launching the Coana CLI from ReachabilityAnalyzer.
 
-A fake cli-wrapper.mjs is installed into a temporary cache with the real coana-cache.mjs, so
-nothing is mocked. The fake records the args, cwd and environment it was run with.
+A fake cli-wrapper.mjs is installed into a temporary cache with the real coana-cache.mjs. The
+fake records the args, cwd and environment it was run with. The tests of downloads through the
+mirror that SOCKET_COANA_MIRROR_URL names mock the Socket API and the download.
 """
 
+import hashlib
+import io
 import json
 import os
+import pathlib
 import subprocess
+import tarfile
+from collections.abc import Sequence
+from types import SimpleNamespace
 
 import pytest
+import requests
+import urllib3
 
 from socketsecurity import __version__
 from socketsecurity.core.cli_client import CliClient
@@ -128,6 +137,10 @@ def test_disable_external_tool_checks(fake_run_path):
     assert "--disable-external-tool-checks" not in _run(fake_run_path)["args"]
 
 
+def test_always_disables_analysis_splitting(fake_run_path):
+    assert "--disable-analysis-splitting" in _run(fake_run_path)["args"]
+
+
 def test_timeout_and_memory_forwarded_verbatim(fake_run_path):
     """coana parses the units; config-file ints are coerced to strings."""
     args = _run(fake_run_path, timeout="10m", memory_limit=2048, concurrency=1)["args"]
@@ -184,3 +197,172 @@ def test_env_strips_npm_package_vars(fake_run_path, monkeypatch):
 def test_failing_run_raises(fake_run_path):
     with pytest.raises(Exception, match="exit code 1"):
         _run(fake_run_path, additional_params=["--fail"])
+
+
+MIRROR_URL = "https://mirror.test/socket-coana-cli"
+
+
+def _signed_url(signature: str) -> str:
+    return f"https://storage.googleapis.com/socket-coana-cli/objects/SHA.tar.gz?X-Goog-Signature={signature}"
+
+
+@pytest.fixture(scope="module")
+def tarball() -> bytes:
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+        wrapper = FAKE_CLI_WRAPPER.encode()
+        member = tarfile.TarInfo("cli-wrapper.mjs")
+        member.size = len(wrapper)
+        tar.addfile(member, io.BytesIO(wrapper))
+    return archive.getvalue()
+
+
+@pytest.fixture
+def downloads() -> list[str]:
+    """The URLs that ``install_from_mirror`` downloaded from."""
+    return []
+
+
+@pytest.fixture
+def install_from_mirror(tarball, downloads, monkeypatch, tmp_path):
+    """Installs the Coana CLI from an empty cache, downloading through SOCKET_COANA_MIRROR_URL.
+
+    The Socket API answers with ``signed_urls`` in turn. Downloads answer with the statuses in
+    ``answers`` in turn, then with the tarball.
+    """
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    sha256 = hashlib.sha256(tarball).hexdigest()
+
+    def install(
+        signed_urls: Sequence[str],
+        answers: Sequence[int] = (),
+        mirror_url: str = MIRROR_URL,
+        version_spec: str = VERSION,
+    ) -> str:
+        pending_urls, pending_answers = list(signed_urls), list(answers)
+
+        def request(path, **kwargs):
+            body = {
+                "version": VERSION,
+                "components": {"cli": {"sha256": sha256, "size": len(tarball), "url": pending_urls.pop(0)}},
+            }
+            return SimpleNamespace(json=lambda: body)
+
+        def get(url, **kwargs):
+            downloads.append(url)
+            status = pending_answers.pop(0) if pending_answers else 200
+            response = requests.Response()
+            response.status_code = status
+            response.raw = urllib3.HTTPResponse(
+                body=io.BytesIO(tarball if status == 200 else b""), status=status, preload_content=False
+            )
+            return response
+
+        monkeypatch.setenv("SOCKET_COANA_MIRROR_URL", mirror_url)
+        monkeypatch.setattr(reachability.requests, "get", get)
+        analyzer = _analyzer()
+        analyzer.client.request = request
+        return analyzer._get_coana_cli_dir(version_spec, "my-org", dict(os.environ))
+
+    return install
+
+
+@pytest.mark.parametrize(
+    "mirror_url, base_url",
+    [
+        (MIRROR_URL, "https://mirror.test/socket-coana-cli/"),
+        ("https://mirror.test/socket-coana-cli/", "https://mirror.test/socket-coana-cli/"),
+        (
+            "http://user:secret@mirror.test:8081/socket-coana-cli",
+            "http://user:secret@mirror.test:8081/socket-coana-cli/",
+        ),
+    ],
+)
+def test_mirror_replaces_the_bucket_prefix_and_keeps_the_signature(
+    install_from_mirror, downloads, mirror_url, base_url
+):
+    cli_dir = install_from_mirror([_signed_url("first")], mirror_url=mirror_url)
+
+    assert (pathlib.Path(cli_dir) / "cli-wrapper.mjs").read_text() == FAKE_CLI_WRAPPER
+    assert downloads == [f"{base_url}objects/SHA.tar.gz?X-Goog-Signature=first"]
+
+
+def test_mirror_rewrites_the_url_it_requests_anew_after_the_mirror_refuses_one(install_from_mirror, downloads):
+    install_from_mirror([_signed_url("first"), _signed_url("second")], answers=[403])
+
+    assert downloads == [
+        "https://mirror.test/socket-coana-cli/objects/SHA.tar.gz?X-Goog-Signature=first",
+        "https://mirror.test/socket-coana-cli/objects/SHA.tar.gz?X-Goog-Signature=second",
+    ]
+
+
+@pytest.mark.parametrize(
+    "answers, message",
+    [
+        ([500], "mirror.test:8081 responded with status 500 to the Coana CLI download"),
+        ([403, 403], "mirror.test:8081 refused the Coana CLI URL with status 403"),
+    ],
+)
+def test_mirror_host_is_named_without_credentials_when_a_download_fails(install_from_mirror, answers, message):
+    with pytest.raises(Exception) as error:
+        install_from_mirror(
+            [_signed_url("first"), _signed_url("second")],
+            answers=answers,
+            mirror_url="https://user:secret@mirror.test:8081/socket-coana-cli",
+        )
+
+    assert str(error.value) == message
+
+
+def test_mirror_invalid_value_and_url_outside_the_bucket_are_ignored_when_the_version_is_cached(
+    install_from_mirror, downloads, cache_home, monkeypatch
+):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache_home))
+
+    cli_dir = install_from_mirror(
+        ["https://example.test/coana.tar.gz"], mirror_url="ftp://mirror.test/", version_spec="^1.2.0"
+    )
+
+    assert (pathlib.Path(cli_dir) / "cli-wrapper.mjs").read_text() == FAKE_CLI_WRAPPER
+    assert downloads == []
+
+
+@pytest.mark.parametrize(
+    "outside",
+    [
+        "https://storage.googleapis.com/another-bucket/objects/SHA.tar.gz",
+        "https://storage.googleapis.com/socket-coana-cli/../another-bucket/objects/SHA.tar.gz",
+        "https://storage.googleapis.com/socket-coana-cli/%2e%2e/another-bucket/objects/SHA.tar.gz",
+        "https://storage.googleapis.com/socket-coana-cli/objects/%2E/SHA.tar.gz",
+    ],
+)
+def test_mirror_refuses_a_url_outside_the_bucket_without_showing_its_signature(install_from_mirror, downloads, outside):
+    with pytest.raises(Exception) as error:
+        install_from_mirror([f"{outside}?X-Goog-Signature=secret"])
+
+    assert str(error.value) == (
+        f"Socket provided the Coana CLI at {outside}, outside https://storage.googleapis.com/socket-coana-cli/, "
+        "which SOCKET_COANA_MIRROR_URL mirrors."
+    )
+    assert downloads == []
+
+
+@pytest.mark.parametrize(
+    "mirror_url",
+    [
+        "not a URL",
+        "ftp://mirror.test/",
+        "https:mirror.test",
+        "https://mirror.test:99999/",
+        "https://mirror.test/?token=secret",
+        "https://mirror.test/#secret",
+        "https://mirror.test/?",
+        "https://mirror.test/#",
+    ],
+)
+def test_mirror_refuses_an_invalid_value_without_showing_it(install_from_mirror, downloads, mirror_url):
+    with pytest.raises(Exception) as error:
+        install_from_mirror([_signed_url("first")], mirror_url=mirror_url)
+
+    assert str(error.value) == "SOCKET_COANA_MIRROR_URL must be an http or https URL without a query or fragment."
+    assert downloads == []

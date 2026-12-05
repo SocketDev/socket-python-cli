@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.13.1
+## 2.15.11
 
 ### Fixed
 
@@ -19,8 +19,222 @@
 - Duplicate SBOM package diagnostics use debug logging, keeping stdout available
   for machine-readable reports.
 - Configuration warnings and errors use the CLI's configured logger.
-- Manifest links use the configured source-control type, including when a Socket
-  organization slug contains a source-control provider's name.
+
+## 2.15.10
+
+### Added
+
+- Set `SOCKET_COANA_MIRROR_URL` to download the reachability engine through a
+  mirror of `storage.googleapis.com/socket-coana-cli`.
+
+### Changed: update the Docker image's PyPy to 8.1.1
+
+- The amd64 Docker image now ships PyPy `8.1.1` (Python 3.12), up from PyPy
+  `8.0.1`.
+
+### Changed: bump pinned Coana CLI to 15.15.12
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.11` to
+  `15.15.12`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.9
+
+### Changed: bump pinned Coana CLI to 15.15.11
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.10` to
+  `15.15.11`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.8
+
+### Changed: bump pinned Coana CLI to 15.15.10
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.9` to
+  `15.15.10`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.7
+
+### Changed: bump pinned Coana CLI to 15.15.9
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.8` to
+  `15.15.9`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.6
+
+### Changed: bump pinned Coana CLI to 15.15.8
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.7` to
+  `15.15.8`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.5
+
+### Changed: bump pinned Coana CLI to 15.15.7
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.6` to
+  `15.15.7`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.4
+
+### Changed: bump pinned Coana CLI to 15.15.6
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.5` to
+  `15.15.6`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.3
+
+### Changed: bump pinned Coana CLI to 15.15.5
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.4` to
+  `15.15.5`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.2
+
+### Changed: bump pinned Coana CLI to 15.15.4
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.3` to
+  `15.15.4`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.1
+
+### Changed: bump pinned Coana CLI to 15.15.3
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.2` to
+  `15.15.3`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.15.0
+
+### Upgrade notes
+
+- `--reach-enable-analysis-splitting` is deprecated and no longer has an
+  effect. With it, a reachability analysis that failed or timed out was
+  retried in smaller batches. Jobs that pass it now run one analysis, as jobs
+  without it already did, so their results can differ. The flag still parses,
+  so existing CI commands keep working. Remove it when convenient.
+
+### Changed
+
+- Reachability always passes `--disable-analysis-splitting` to the Coana CLI,
+  including for a Coana version picked with `--reach-version`.
+
+## 2.14.0
+
+### Upgrade notes
+
+- Without a GitHub or GitLab SCM adapter, `--strict-blocking` now compares scans
+  even when no manifest changed. This includes default-branch pushes and scans of
+  non-git paths. These runs can now fail on Block findings or comparison errors
+  and need the [API token scopes for comparison runs](docs/troubleshooting.md#api-token-permissions).
+- If you use the GitHub Actions example, replace the combined workflow with the
+  [PR workflow](workflows/github-actions.yml) and require its `socket-security`
+  check. Install the [push workflow](workflows/github-actions-push.yml) in the
+  same change: the PR workflow doesn't run on pushes, so without it the
+  default-branch baseline stops updating and PR comparisons run against an old
+  scan. Install the
+  [ignore-command workflow](workflows/github-actions-comments.yml) if you use PR
+  ignore commands.
+
+### Changed
+
+- Updated the Socket Python SDK (`socketdev`) to 3.6.4. This can increase
+  advisory counts in full-scan JSON, SARIF, and GitLab security reports, and
+  in the existing findings shown in GitLab security and FOSSA diff reports.
+- Skipped GitHub events and GitLab pipeline sources now warn that no scan ran.
+
+### Fixed
+
+- `--strict-blocking` counts distinct advisories on unchanged dependencies and
+  lists findings that persist after a version change in the Existing alerts
+  table. When a finding has both Warn and Block actions, Block takes precedence.
+- SARIF reports use advisory IDs to distinguish findings on the same package
+  and manifest.
+- Comparisons with missing or invalid package lists fail with exit `3` by
+  default. `--exit-code-on-api-error` can remap the code, and
+  `--disable-blocking` takes precedence.
+- `--strict-blocking` checks existing Block findings on code-only changes.
+  GitHub and GitLab pull request comments show those findings under Existing
+  alerts.
+- With `--scm github`, reopened pull requests and pull requests marked ready for
+  review run the PR scan.
+- GitHub pull request comment runs exit `0` and leave the Socket security
+  comment unchanged when there are no Socket ignore commands to process.
+- Under `--strict-blocking --disable-blocking`, the PR/MR comment and console
+  summary no longer say that existing Block alerts fail the run.
+- The "This package" link in GitHub and GitLab security comments opens the
+  affected package version on socket.dev. License findings for different
+  namespaces appear in separate rows, and generated ignore commands identify
+  the package by its scope or namespace.
+- Large PR/MR security comments fit within GitHub's size limit and show how many
+  new or existing findings were omitted. Policy checks and reports use all findings.
+
+### Documentation
+
+- The [CI guide](docs/ci-cd.md#required-github-checks) describes GitHub required
+  checks and the GitHub Actions workflow migration.
+- The README's upgrade notes for 2.13 and 2.14 are combined into one short
+  [section](README.md#upgrading-from-212-or-earlier).
+- Clarified that `--include-module-folders` discovers dependency manifests.
+  Added a guide to scanning packages installed outside the lockfile with a
+  CycloneDX SBOM.
+
+## 2.13.2
+
+### Added
+
+- Security and license alerts on a transitive dependency now name the direct
+  dependency that introduced it, under the manifest link. Up to five are listed.
+
+### Changed
+
+- Manifest file links in PR comments and reports pick the source host only from
+  `--scm`. The fallback that guessed GitHub, GitLab, or Bitbucket from the Socket
+  diff URL never produced a link and has been removed.
+- Each release now also tags `socketdev/cli:stable`, so `stable` and `latest`
+  both point at the newest release. Previously `stable` moved only when someone
+  promoted a release by hand. Pin `socketdev/cli:<version>` for reproducible CI
+  runs.
+
+### Fixed
+
+- Scoped npm packages and Maven artifacts named as the introducing dependency
+  keep their scope or group ID (`npm/@acme/widgets@1.2.0`, not
+  `npm/widgets@1.2.0`).
+
+## 2.13.1
+
+### Documentation
+
+- New [API token permissions](docs/troubleshooting.md#api-token-permissions) guide:
+  the scopes `socketcli` needs, what happens without each one, and the API calls
+  behind them.
+- Add `diff-scans:create` and `diff-scans:list` to CI tokens. Without them, scan
+  comparisons fall back to a less resilient path with only a warning.
+- Documented how the baseline scan for a comparison is chosen.
+- Listed all four accepted token environment variables in priority order.
+
+### Changed: bump the Socket Python SDK to 3.6.3
+
+- Bumped the pinned Socket Python SDK (`socketdev`) from `3.6.2` to `3.6.3`.
+  The release fixes `settings.integration_events()`, which the CLI does not
+  call, so CLI behavior is unchanged.
 
 ## 2.13.0
 
