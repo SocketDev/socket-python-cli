@@ -79,9 +79,9 @@ jobs:
           # otherwise block the merge until someone reruns the job. Retry
           # network errors, timeouts, rate limits (429) and 5xx responses, and
           # if PyPI still can't be read, say so instead of failing with a bare
-          # traceback that looks like a version problem. OSError covers URLError, timeouts and SSL
-          # errors; HTTPException covers a response cut off mid-read, which
-          # urllib doesn't wrap in URLError.
+          # traceback that looks like a version problem. OSError covers
+          # URLError, timeouts and SSL errors; HTTPException covers a response
+          # cut off mid-read, which urllib doesn't wrap in URLError.
           pypi_url = "https://pypi.org/pypi/socketsecurity/json"
           attempts = 4
           pypi_data = None
