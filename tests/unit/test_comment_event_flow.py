@@ -12,19 +12,7 @@ from socketsecurity.core.scm.github import Github
 from socketsecurity.core.scm.gitlab import Gitlab, GitlabConfig
 from socketsecurity.core.scm_comments import Comments
 
-SECURITY_COMMENT = "\n".join([
-    "<!-- socket-security-comment-actions -->",
-    "<h2>Socket Security: Pull Request Alerts</h2>",
-    "<table>",
-    "<!-- start-socket-alert-npm/lodash@4.17.11 -->",
-    "<tr><td><details><summary>npm/lodash@4.17.11 - Prototype Pollution</summary></details></td></tr>",
-    "<!-- end-socket-alert-npm/lodash@4.17.11 -->",
-    "<!-- start-socket-alert-npm/handlebars@4.0.11 -->",
-    "<tr><td><details><summary>npm/handlebars@4.0.11 - Remote Code Execution</summary></details></td></tr>",
-    "<!-- end-socket-alert-npm/handlebars@4.0.11 -->",
-    "</table>",
-    "[View full report](https://socket.dev/dashboard/org/acme/diff/abc?foo=bar)",
-])
+SECURITY_COMMENT = "<!-- socket-security-comment-actions -->\n<h2>Socket Security: Pull Request Alerts</h2>\n<table>\n<!-- start-socket-alert-npm/lodash@4.17.11 -->\n<tr><td><details><summary>npm/lodash@4.17.11 - Prototype Pollution</summary></details></td></tr>\n<!-- end-socket-alert-npm/lodash@4.17.11 -->\n<!-- start-socket-alert-npm/handlebars@4.0.11 -->\n<tr><td><details><summary>npm/handlebars@4.0.11 - Remote Code Execution</summary></details></td></tr>\n<!-- end-socket-alert-npm/handlebars@4.0.11 -->\n</table>\n[View full report](https://socket.dev/dashboard/org/acme/diff/abc?foo=bar)"
 GITHUB_COMMENTS_PATH = "repos/acme/repo/issues/42/comments"
 GITHUB_PERMISSION_PATH = "repos/acme/repo/collaborators/maintainer/permission"
 
@@ -41,14 +29,25 @@ def _comment(body: str, comment_id: int) -> Comment:
 
 def _run_comment_event(monkeypatch, raw_comments, *, permission="write", extra_args=()):
     argv = [
-        "socketcli", "--api-token", "test", "--scm", "github",
-        "--repo", "repo", "--branch", "feature", "--pr-number", "42",
+        "socketcli",
+        "--api-token",
+        "test",
+        "--scm",
+        "github",
+        "--repo",
+        "repo",
+        "--branch",
+        "feature",
+        "--pr-number",
+        "42",
         *extra_args,
     ]
     monkeypatch.setattr(sys, "argv", argv)
     for key, value in {
-        "GH_API_TOKEN": "test", "GITHUB_EVENT_NAME": "issue_comment",
-        "EVENT_ACTION": "created", "GITHUB_REPOSITORY": "acme/repo",
+        "GH_API_TOKEN": "test",
+        "GITHUB_EVENT_NAME": "issue_comment",
+        "EVENT_ACTION": "created",
+        "GITHUB_REPOSITORY": "acme/repo",
         "DEFAULT_BRANCH": "false",
     }.items():
         monkeypatch.setenv(key, value)
@@ -95,14 +94,19 @@ def _security_and(*bodies):
 
 
 class TestCliCommentEvent:
-    @pytest.mark.parametrize("body", [
-        "LGTM, merging after CI",
-        "",
-        "Can we ignore this one? @SocketSecurity please look",
-    ])
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "LGTM, merging after CI",
+            "",
+            "Can we ignore this one? @SocketSecurity please look",
+        ],
+    )
     def test_ordinary_comment_exits_0_and_leaves_security_comment(self, monkeypatch, body):
         code, get_comments, update_comment, post_reaction, client = _run_comment_event(
-            monkeypatch, _security_and(body), extra_args=("--strict-blocking",),
+            monkeypatch,
+            _security_and(body),
+            extra_args=("--strict-blocking",),
         )
 
         assert code == 0
@@ -116,7 +120,8 @@ class TestCliCommentEvent:
 
     def test_ordinary_comment_without_security_comment_exits_0(self, monkeypatch):
         code, _, update_comment, _, _ = _run_comment_event(
-            monkeypatch, {5: _comment("ship it", 5)},
+            monkeypatch,
+            {5: _comment("ship it", 5)},
         )
 
         assert code == 0
@@ -140,7 +145,8 @@ class TestCliCommentEvent:
 
     def test_ignore_all_clears_the_table(self, monkeypatch):
         code, _, update_comment, post_reaction, client = _run_comment_event(
-            monkeypatch, _security_and("@SocketSecurity ignore-all"),
+            monkeypatch,
+            _security_and("@SocketSecurity ignore-all"),
         )
 
         assert code == 0
@@ -151,12 +157,19 @@ class TestCliCommentEvent:
         events = client.post_telemetry_events.call_args.args[1]
         assert len(events) == 1 and events[0]["ignore_all"] is True
 
-    @pytest.mark.parametrize("command", [
-        "@SocketSecurity ignore npm/lodash@4.17.11", "@SocketSecurity ignore-all", "LGTM",
-    ])
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "@SocketSecurity ignore npm/lodash@4.17.11",
+            "@SocketSecurity ignore-all",
+            "LGTM",
+        ],
+    )
     def test_disable_ignore_skips_comment_processing(self, monkeypatch, command):
         code, get_comments, update_comment, post_reaction, client = _run_comment_event(
-            monkeypatch, _security_and(command), extra_args=("--disable-ignore",),
+            monkeypatch,
+            _security_and(command),
+            extra_args=("--disable-ignore",),
         )
 
         assert code == 0
@@ -183,12 +196,15 @@ class TestCliCommentEvent:
         post_reaction.assert_not_called()
         client.post_telemetry_events.assert_not_called()
 
-    @pytest.mark.parametrize("command", [
-        "@SocketSecurity ignore",
-        "@SocketSecurity ignore lodash",
-        "@SocketSecurity ignore @4.17.11",
-        "@SocketSecurity ignore npm/lodash@",
-    ])
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "@SocketSecurity ignore",
+            "@SocketSecurity ignore lodash",
+            "@SocketSecurity ignore @4.17.11",
+            "@SocketSecurity ignore npm/lodash@",
+        ],
+    )
     def test_malformed_ignore_command_keeps_every_alert(self, monkeypatch, command):
         code, _, update_comment, _, _ = _run_comment_event(monkeypatch, _security_and(command))
 
@@ -220,11 +236,20 @@ class TestAdapterRemoveCommentAlerts:
 
     def _gitlab(self):
         config = GitlabConfig(
-            commit_sha="abc", api_url="https://gitlab.example.com/api/v4",
-            project_dir=".", mr_source_branch="feature", mr_iid="7",
-            mr_project_id=1, commit_message="", default_branch="main",
-            project_name="repo", pipeline_source="merge_request_event",
-            commit_author="dev", token="t", repository="repo", is_default_branch=False,
+            commit_sha="abc",
+            api_url="https://gitlab.example.com/api/v4",
+            project_dir=".",
+            mr_source_branch="feature",
+            mr_iid="7",
+            mr_project_id=1,
+            commit_message="",
+            default_branch="main",
+            project_name="repo",
+            pipeline_source="merge_request_event",
+            commit_author="dev",
+            token="t",
+            repository="repo",
+            is_default_branch=False,
             headers={},
         )
         gl = Gitlab(client=MagicMock(), config=config)
@@ -243,10 +268,12 @@ class TestAdapterRemoveCommentAlerts:
     @pytest.mark.parametrize("make", ["_github", "_gitlab"])
     def test_ignore_comment_rewrites_security_comment(self, make):
         scm = getattr(self, make)()
-        comments = Comments.check_for_socket_comments({
-            1: _comment(SECURITY_COMMENT, 1),
-            2: _comment("@SocketSecurity ignore npm/handlebars@4.0.11", 2),
-        })
+        comments = Comments.check_for_socket_comments(
+            {
+                1: _comment(SECURITY_COMMENT, 1),
+                2: _comment("@SocketSecurity ignore npm/handlebars@4.0.11", 2),
+            }
+        )
         scm.remove_comment_alerts(comments)
 
         body, comment_id = scm.update_comment.call_args.args

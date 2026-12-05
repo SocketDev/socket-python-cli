@@ -4,6 +4,7 @@ A fake cli-wrapper.mjs is installed into a temporary cache with the real coana-c
 fake records the args, cwd and environment it was run with. The tests of downloads through the
 mirror that SOCKET_COANA_MIRROR_URL names mock the Socket API and the download.
 """
+
 import hashlib
 import io
 import json
@@ -11,8 +12,8 @@ import os
 import pathlib
 import subprocess
 import tarfile
+from collections.abc import Sequence
 from types import SimpleNamespace
-from typing import List, Sequence
 
 import pytest
 import requests
@@ -217,7 +218,7 @@ def tarball() -> bytes:
 
 
 @pytest.fixture
-def downloads() -> List[str]:
+def downloads() -> list[str]:
     """The URLs that ``install_from_mirror`` downloaded from."""
     return []
 
@@ -271,7 +272,10 @@ def install_from_mirror(tarball, downloads, monkeypatch, tmp_path):
     [
         (MIRROR_URL, "https://mirror.test/socket-coana-cli/"),
         ("https://mirror.test/socket-coana-cli/", "https://mirror.test/socket-coana-cli/"),
-        ("http://user:secret@mirror.test:8081/socket-coana-cli", "http://user:secret@mirror.test:8081/socket-coana-cli/"),
+        (
+            "http://user:secret@mirror.test:8081/socket-coana-cli",
+            "http://user:secret@mirror.test:8081/socket-coana-cli/",
+        ),
     ],
 )
 def test_mirror_replaces_the_bucket_prefix_and_keeps_the_signature(
@@ -332,9 +336,7 @@ def test_mirror_invalid_value_and_url_outside_the_bucket_are_ignored_when_the_ve
         "https://storage.googleapis.com/socket-coana-cli/objects/%2E/SHA.tar.gz",
     ],
 )
-def test_mirror_refuses_a_url_outside_the_bucket_without_showing_its_signature(
-    install_from_mirror, downloads, outside
-):
+def test_mirror_refuses_a_url_outside_the_bucket_without_showing_its_signature(install_from_mirror, downloads, outside):
     with pytest.raises(Exception) as error:
         install_from_mirror([f"{outside}?X-Goog-Signature=secret"])
 

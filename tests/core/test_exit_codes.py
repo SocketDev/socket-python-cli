@@ -5,6 +5,7 @@ Failures that are not security findings raise InfrastructureError and reach
 ``--exit-code-on-api-error``. Invalid flags exit 2 like argparse's own usage
 errors, and Ctrl+C exits 130. See socketsecurity.exit_codes.
 """
+
 import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -67,10 +68,17 @@ def test_keyboard_interrupt_with_disable_blocking_exits_0(monkeypatch):
 def test_invalid_flags_exit_2_even_with_disable_blocking():
     """A misconfigured run never scanned anything, so --disable-blocking doesn't apply."""
     with pytest.raises(SystemExit) as exc_info:
-        CliConfig.from_args([
-            "--api-token", "test", "--disable-blocking",
-            "--base-scan-id", "a", "--base-commit-sha", "b",
-        ])
+        CliConfig.from_args(
+            [
+                "--api-token",
+                "test",
+                "--disable-blocking",
+                "--base-scan-id",
+                "a",
+                "--base-commit-sha",
+                "b",
+            ]
+        )
     assert exc_info.value.code == 2
 
 
@@ -173,18 +181,20 @@ def test_incomplete_comparison_does_not_fall_back_to_streaming(core, incomplete_
     core.sdk.fullscans.stream_diff.assert_not_called()
 
 
-@pytest.fixture(params=[
-    pytest.param({"incomplete": False, "artifacts": None}, id="null-artifacts-complete"),
-    pytest.param({"artifacts": None}, id="null-artifacts-flag-unset"),
-    pytest.param({}, id="artifacts-absent-flag-unset"),
-    pytest.param({"artifacts": []}, id="artifacts-not-an-object"),
-    pytest.param({"artifacts": {}}, id="empty-artifacts-object"),
-    pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "added": None}}, id="null-added"),
-    pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "unchanged": None}}, id="null-unchanged"),
-    pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "removed": {}}}, id="removed-not-a-list"),
-    pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "updated": "invalid"}}, id="updated-not-a-list"),
-    pytest.param({"artifacts": {key: [] for key in EMPTY_ARTIFACTS if key != "replaced"}}, id="missing-replaced"),
-])
+@pytest.fixture(
+    params=[
+        pytest.param({"incomplete": False, "artifacts": None}, id="null-artifacts-complete"),
+        pytest.param({"artifacts": None}, id="null-artifacts-flag-unset"),
+        pytest.param({}, id="artifacts-absent-flag-unset"),
+        pytest.param({"artifacts": []}, id="artifacts-not-an-object"),
+        pytest.param({"artifacts": {}}, id="empty-artifacts-object"),
+        pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "added": None}}, id="null-added"),
+        pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "unchanged": None}}, id="null-unchanged"),
+        pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "removed": {}}}, id="removed-not-a-list"),
+        pytest.param({"artifacts": {**EMPTY_ARTIFACTS, "updated": "invalid"}}, id="updated-not-a-list"),
+        pytest.param({"artifacts": {key: [] for key in EMPTY_ARTIFACTS if key != "replaced"}}, id="missing-replaced"),
+    ]
+)
 def invalid_artifacts_response(request):
     return {"diff_scan": {"id": "diff-scan-1", **request.param}}
 
@@ -199,12 +209,15 @@ def test_invalid_artifacts_do_not_fall_back_to_streaming(core, invalid_artifacts
     core.sdk.fullscans.stream_diff.assert_not_called()
 
 
-@pytest.mark.parametrize("argv, expected", [
-    ([], 3),
-    (["--exit-code-on-api-error", "42"], 42),
-    (["--disable-blocking"], 0),
-    (["--disable-blocking", "--exit-code-on-api-error", "42"], 0),
-])
+@pytest.mark.parametrize(
+    "argv, expected",
+    [
+        ([], 3),
+        (["--exit-code-on-api-error", "42"], 42),
+        (["--disable-blocking"], 0),
+        (["--disable-blocking", "--exit-code-on-api-error", "42"], 0),
+    ],
+)
 @pytest.mark.parametrize("strict", [[], ["--strict-blocking"]], ids=["standard", "strict"])
 def test_invalid_artifacts_follow_exit_policy(monkeypatch, caplog, argv, expected, strict):
     sdk = MagicMock()
@@ -218,11 +231,30 @@ def test_invalid_artifacts_follow_exit_policy(monkeypatch, caplog, argv, expecte
     monkeypatch.setattr(Core, "create_full_scan", lambda *args, **kwargs: SimpleNamespace(id="new"))
     report = MagicMock()
     monkeypatch.setattr(socketcli.OutputHandler, "handle_output", report)
-    monkeypatch.setattr(sys, "argv", [
-        "socketcli", "--api-token", "test", "--scm", "api", "--integration", "api",
-        "--repo", "repo", "--branch", "feature", "--enable-diff", "--base-scan-id", "head",
-        "--files", '["package.json"]', *strict, *argv,
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "socketcli",
+            "--api-token",
+            "test",
+            "--scm",
+            "api",
+            "--integration",
+            "api",
+            "--repo",
+            "repo",
+            "--branch",
+            "feature",
+            "--enable-diff",
+            "--base-scan-id",
+            "head",
+            "--files",
+            '["package.json"]',
+            *strict,
+            *argv,
+        ],
+    )
 
     with pytest.raises(SystemExit) as result:
         socketcli.cli()
@@ -238,11 +270,14 @@ class StreamingFallback(Exception):
     """Sentinel for a streaming comparison call."""
 
 
-@pytest.mark.parametrize("response", [
-    pytest.param({}, id="empty-dict"),
-    pytest.param({"diff_scan": None}, id="diff-scan-null"),
-    pytest.param({"diff_scan": []}, id="diff-scan-not-an-object"),
-])
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param({}, id="empty-dict"),
+        pytest.param({"diff_scan": None}, id="diff-scan-null"),
+        pytest.param({"diff_scan": []}, id="diff-scan-not-an-object"),
+    ],
+)
 def test_response_without_diff_scan_object_falls_back_to_streaming(core, response):
     core.sdk.diffscans.create_from_ids.return_value = {"diff_scan": {"id": "diff-scan-1"}}
     core.sdk.diffscans.get.return_value = response
@@ -274,10 +309,13 @@ def test_http_204_through_the_sdk_falls_back_to_streaming(core):
 def test_omitted_unchanged_bucket_is_still_a_result(core):
     core.cli_config = CliConfig(api_token="test", repo="repo")
     core.sdk.diffscans.create_from_ids.return_value = {"diff_scan": {"id": "diff-scan-1"}}
-    core.sdk.diffscans.get.return_value = {"diff_scan": {
-        "id": "diff-scan-1", "incomplete": False,
-        "artifacts": {**EMPTY_ARTIFACTS, "unchanged": None},
-    }}
+    core.sdk.diffscans.get.return_value = {
+        "diff_scan": {
+            "id": "diff-scan-1",
+            "incomplete": False,
+            "artifacts": {**EMPTY_ARTIFACTS, "unchanged": None},
+        }
+    }
 
     artifacts = core.get_diff_scan_artifacts("head", "new")
 

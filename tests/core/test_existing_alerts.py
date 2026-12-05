@@ -1,4 +1,5 @@
 """The full scan supplies current alerts omitted by the comparison."""
+
 import json
 import re
 from pathlib import Path
@@ -81,19 +82,23 @@ def _scan_artifact(artifact_id, name, alerts, *, version="1.0.0"):
 def _diff_response(**buckets):
     raw = json.loads((Path(__file__).parent.parent / "data/fullscans/diff/stream_diff.json").read_text())
     artifacts = {name: buckets.get(name, []) for name in BUCKETS}
-    return StreamDiffResponse.from_dict({
-        "success": raw["success"],
-        "status": raw["status"],
-        "data": {**raw["data"], "artifacts": artifacts},
-    })
+    return StreamDiffResponse.from_dict(
+        {
+            "success": raw["success"],
+            "status": raw["status"],
+            "data": {**raw["data"], "artifacts": artifacts},
+        }
+    )
 
 
 def _scan_response(*artifacts):
-    return FullScanStreamResponse.from_dict({
-        "success": True,
-        "status": 200,
-        "artifacts": {artifact["id"]: artifact for artifact in artifacts},
-    })
+    return FullScanStreamResponse.from_dict(
+        {
+            "success": True,
+            "status": 200,
+            "artifacts": {artifact["id"]: artifact for artifact in artifacts},
+        }
+    )
 
 
 @pytest.fixture
@@ -195,9 +200,15 @@ def test_strict_blocking_loads_unchanged_and_updated_alerts_once(core):
     new_alert = {**_alert("new", alert_type="criticalCVE"), "props": {"cveId": "CVE-2025-12345"}}
     existing_alert = {**_alert("existing", alert_type="criticalCVE"), "props": {"cveId": "CVE-2025-54321"}}
     updated = _diff_artifact("updated", "a2", "alpha", [new_alert], version="2.0.0")
-    replaced = _diff_artifact("replaced", "a1", "alpha", [
-        {**existing_alert, "action": "warn"}, _alert("resolved"),
-    ])
+    replaced = _diff_artifact(
+        "replaced",
+        "a1",
+        "alpha",
+        [
+            {**existing_alert, "action": "warn"},
+            _alert("resolved"),
+        ],
+    )
     updated["namespace"] = replaced["namespace"] = "@team"
     core.sdk.fullscans.stream_diff.return_value = _diff_response(
         updated=[updated],
@@ -301,7 +312,7 @@ def test_strict_blocking_fails_if_changed_package_is_missing_from_full_scan(core
     params = FullScanParams(repo="repo", branch="feature")
     params.include_license_details = True
 
-    with pytest.raises(InfrastructureError, match="current packages.*full scan new"):
+    with pytest.raises(InfrastructureError, match=r"current packages.*full scan new"):
         core.create_new_diff(["/repo"], params, explicit_files=["/repo/package.json"])
 
 
@@ -313,7 +324,8 @@ def test_existing_alerts_match_by_package_when_artifact_ids_differ(core):
 
 def test_existing_warnings_are_kept_and_ignored_alerts_are_not(core):
     diff = _run(
-        core, "--strict-blocking",
+        core,
+        "--strict-blocking",
         scan_alerts=[_alert("k3", action="warn"), _alert("k4", action="ignore", alert_type="envVars")],
     )
 
@@ -365,17 +377,24 @@ def test_failed_full_scan_fetch_fails_the_run(core):
         core.create_new_diff(["/repo"], params, explicit_files=["/repo/package.json"])
 
 
-@pytest.mark.parametrize("flags", [
-    ("--strict-blocking",), ("--enable-gitlab-security",), ("--legal-format", "fossa"),
-])
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ("--strict-blocking",),
+        ("--enable-gitlab-security",),
+        ("--legal-format", "fossa"),
+    ],
+)
 @pytest.mark.parametrize("response_kind", ["missing", "malformed", "empty"])
 def test_incomplete_existing_alert_data_fails_the_run(core, flags, response_kind):
     """A successful response can still omit packages, including SDK parse failures."""
     core.cli_config = CliConfig.from_args(["--api-token", "test", *flags])
-    core.sdk.fullscans.stream_diff.return_value = _diff_response(unchanged=[
-        _diff_artifact("unchanged", "u1", "gamma"),
-        _diff_artifact("unchanged", "u2", "delta"),
-    ])
+    core.sdk.fullscans.stream_diff.return_value = _diff_response(
+        unchanged=[
+            _diff_artifact("unchanged", "u1", "gamma"),
+            _diff_artifact("unchanged", "u2", "delta"),
+        ]
+    )
     artifacts = [_scan_artifact("u2", "delta", [])]
     if response_kind == "malformed":
         broken = _scan_artifact("u1", "gamma", [_alert("k3")])
@@ -387,7 +406,7 @@ def test_incomplete_existing_alert_data_fails_the_run(core, flags, response_kind
     params = FullScanParams(repo="repo", branch="feature")
     params.include_license_details = True
 
-    with pytest.raises(InfrastructureError, match="unchanged packages.*full scan new"):
+    with pytest.raises(InfrastructureError, match=r"unchanged packages.*full scan new"):
         core.create_new_diff(["/repo"], params, explicit_files=["/repo/package.json"])
 
 
@@ -429,9 +448,9 @@ def _stream_through_sdk(core, *artifacts):
 
 def _existing_only_diff(core, *scan_artifacts):
     core.cli_config = CliConfig.from_args(["--api-token", "test", "--strict-blocking"])
-    core.sdk.fullscans.stream_diff.return_value = _diff_response(unchanged=[
-        _diff_artifact("unchanged", artifact["id"], artifact["name"]) for artifact in scan_artifacts
-    ])
+    core.sdk.fullscans.stream_diff.return_value = _diff_response(
+        unchanged=[_diff_artifact("unchanged", artifact["id"], artifact["name"]) for artifact in scan_artifacts]
+    )
     _stream_through_sdk(core, *scan_artifacts)
     params = FullScanParams(repo="repo", branch="feature")
     params.include_license_details = True
@@ -473,9 +492,15 @@ def test_a_triaged_advisory_does_not_hide_a_blocking_one_on_the_same_package(cor
 
 @pytest.mark.parametrize("direct", [True, False])
 def test_full_scan_reports_distinguish_advisories_on_the_same_manifest(core, direct):
-    core.cli_config = CliConfig.from_args([
-        "--api-token", "test", "--enable-json", "--enable-sarif", "--enable-gitlab-security",
-    ])
+    core.cli_config = CliConfig.from_args(
+        [
+            "--api-token",
+            "test",
+            "--enable-json",
+            "--enable-sarif",
+            "--enable-gitlab-security",
+        ]
+    )
     advisories = HANDLEBARS_CRITICAL_ADVISORIES[:2]
     alerts = [_cve_alert(ghsa, cve) for ghsa, cve in advisories]
     artifact = _scan_artifact("u1", "handlebars", alerts)
@@ -493,9 +518,9 @@ def test_full_scan_reports_distinguish_advisories_on_the_same_manifest(core, dir
     assert len(sarif["results"]) == 2
     assert {result["ruleId"].split()[1] for result in sarif["results"]} == expected_ids
     assert {result["message"]["text"].split("<br/>")[0] for result in sarif["results"]} == expected_ids
-    assert {
-        result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for result in sarif["results"]
-    } == {"package.json"}
+    assert {result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for result in sarif["results"]} == {
+        "package.json"
+    }
     gitlab = Messages.create_security_comment_gitlab(diff)
     assert len({finding["id"] for finding in gitlab["vulnerabilities"]}) == 2
 
@@ -588,11 +613,13 @@ def test_existing_comment_truncation_keeps_the_blocking_first_order(monkeypatch)
     monkeypatch.setattr(Messages, "SECURITY_COMMENT_SIZE_BUDGET", 6000)
     large_blocker = _issue("large-blocker")
     large_blocker.description = "é" * 3000
-    diff = _comment_diff(existing=[
-        _issue("later-warning", error=False, warn=True),
-        _issue("first-blocker"),
-        large_blocker,
-    ])
+    diff = _comment_diff(
+        existing=[
+            _issue("later-warning", error=False, warn=True),
+            _issue("first-blocker"),
+            large_blocker,
+        ]
+    )
 
     comment = Messages.security_comment_template(diff, _config())
 
@@ -625,10 +652,7 @@ def test_ignoring_visible_alerts_keeps_the_truncation_warning(monkeypatch, budge
     visible = re.findall(r"<!-- start-socket-alert-(.*?) -->", body)
     assert len(visible) < len(diff.unchanged_alerts)
     assert bool(visible) == (budget == 6000)
-    comments = {"ignore": [
-        Comment(body_list=[f"@SocketSecurity ignore npm/{package}"])
-        for package in visible
-    ]}
+    comments = {"ignore": [Comment(body_list=[f"@SocketSecurity ignore npm/{package}"]) for package in visible]}
     assert Comments.remove_alerts(comments, diff.unchanged_alerts)
 
     updated = Comments.process_security_comment(Comment(body_list=body.splitlines()), comments)
@@ -661,7 +685,7 @@ def test_existing_license_violations_use_the_license_row():
     diff = _comment_diff(new=[_issue("alpha")], existing=[license_alert])
 
     comment = Messages.security_comment_template(diff, _config())
-    existing = comment[comment.index("Existing alerts"):]
+    existing = comment[comment.index("Existing alerts") :]
 
     assert "gamma@1.0.0 has a License Policy Violation." in existing
     assert "What is known malware?" not in existing

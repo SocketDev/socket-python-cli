@@ -2,9 +2,10 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
+from typing import ClassVar
 
 from mdutils import MdUtils
 from prettytable import PrettyTable
@@ -13,8 +14,8 @@ from socketsecurity.core.classes import Diff, Issue, Purl
 
 log = logging.getLogger("socketcli")
 
-class Messages:
 
+class Messages:
     @staticmethod
     def get_patched_version(alert: Issue) -> str:
         """Return the first patched version exposed by an alert, if any."""
@@ -44,7 +45,7 @@ class Messages:
     def get_manifest_file_url(diff: Diff, manifest_path: str, config=None) -> str:
         """
         Generate proper URL for manifest file based on the repository type and diff URL.
-        
+
         :param diff: Diff object containing diff_url and report_url
         :param manifest_path: Path to the manifest file (can contain multiple files separated by ';')
         :param config: Configuration object to determine SCM type
@@ -52,56 +53,52 @@ class Messages:
         """
         if not manifest_path:
             return ""
-        
+
         # Handle multiple manifest files separated by ';' - use the first one
-        first_manifest = manifest_path.split(';')[0] if ';' in manifest_path else manifest_path
-        
+        first_manifest = manifest_path.split(";")[0] if ";" in manifest_path else manifest_path
+
         # Clean up the manifest path - remove build agent paths and normalize
         clean_path = first_manifest
-        
+
         # Remove common build agent path prefixes
         prefixes_to_remove = [
-            'opt/buildagent/work/',
-            '/opt/buildagent/work/',
-            'home/runner/work/',
-            '/home/runner/work/',
+            "opt/buildagent/work/",
+            "/opt/buildagent/work/",
+            "home/runner/work/",
+            "/home/runner/work/",
         ]
-        
+
         for prefix in prefixes_to_remove:
             if clean_path.startswith(prefix):
                 # Find the part after the build ID (usually a hash)
-                parts = clean_path[len(prefix):].split('/', 2)
+                parts = clean_path[len(prefix) :].split("/", 2)
                 if len(parts) >= 3:
                     clean_path = parts[2]  # Take everything after build ID and repo name
                 break
-        
+
         # Remove leading slashes
-        clean_path = clean_path.lstrip('/')
-        
-        # diff.diff_url points at Socket, not the SCM, so only config decides.
-        scm_type = "api"
-        if config and hasattr(config, 'scm'):
-            scm_type = config.scm.lower()
-        
-        # Generate URL based on SCM type using config information
-        # NEVER use diff.diff_url for SCM URLs - those are Socket URLs for "View report" links
-        repository_url = getattr(config, 'repository_url', None) if config else None
+        clean_path = clean_path.lstrip("/")
+
+        # Socket report URLs carry no source-control information.
+        scm_type = (getattr(config, "scm", None) or "api").lower()
+
+        repository_url = getattr(config, "repository_url", None) if config else None
         if repository_url and scm_type in ("github", "gitlab", "bitbucket"):
-            branch = getattr(config, 'branch', None) or 'main'
+            branch = getattr(config, "branch", None) or "main"
             blob_path = {"github": "blob", "gitlab": "-/blob", "bitbucket": "src"}[scm_type]
             return f"{repository_url}/{blob_path}/{branch}/{clean_path}"
 
         # Fallback to Socket file view for API or unknown repository types
-        if hasattr(diff, 'report_url') and diff.report_url:
+        if hasattr(diff, "report_url") and diff.report_url:
             # Strip leading slash and URL encode for Socket dashboard
-            socket_path = clean_path.lstrip('/')
-            encoded_path = socket_path.replace('/', '%2F')
+            socket_path = clean_path.lstrip("/")
+            encoded_path = socket_path.replace("/", "%2F")
             return f"{diff.report_url}?tab=files&file={encoded_path}"
-        
+
         return ""
 
     @staticmethod
-    def find_line_in_file(packagename: str, packageversion: str, manifest_file: str) -> tuple:
+    def find_line_in_file(packagename: str, packageversion: str, manifest_file: str) -> tuple:  # noqa: C901
         """
         Finds the line number and snippet of code for the given package/version in a manifest file.
         Returns a 2-tuple: (line_number, snippet_or_message).
@@ -118,25 +115,19 @@ class Messages:
 
         if file_type in ["package-lock.json", "Pipfile.lock", "composer.lock"]:
             try:
-                with open(manifest_file, "r", encoding="utf-8") as f:
+                with open(manifest_file, encoding="utf-8") as f:
                     raw_text = f.read()
                 log.debug("Read %d characters from %s", len(raw_text), manifest_file)
                 data = json.loads(raw_text)
-                packages_dict = (
-                    data.get("packages")
-                    or data.get("default")
-                    or data.get("dependencies")
-                    or {}
-                )
+                packages_dict = data.get("packages") or data.get("default") or data.get("dependencies") or {}
                 log.debug("Found package keys in %s: %s", manifest_file, list(packages_dict.keys()))
                 found_key = None
                 found_info = None
                 for key, value in packages_dict.items():
-                    if key.endswith(packagename) and "version" in value:
-                        if value["version"] == packageversion:
-                            found_key = key
-                            found_info = value
-                            break
+                    if key.endswith(packagename) and value.get("version") == packageversion:
+                        found_key = key
+                        found_info = value
+                        break
                 if found_key and found_info:
                     needle_key = f'"{found_key}":'
                     lines = raw_text.splitlines()
@@ -146,45 +137,44 @@ class Messages:
                             log.debug("Found match at line %d in %s: %s", i, manifest_file, line.strip())
                             return i, line.strip()
                     return 1, f'"{found_key}": {found_info}'
-                else:
-                    return 1, f"{packagename} {packageversion} (not found in {manifest_file})"
+                return 1, f"{packagename} {packageversion} (not found in {manifest_file})"
             except (FileNotFoundError, json.JSONDecodeError) as e:
                 log.error("Error reading %s: %s", manifest_file, e)
                 return 1, f"Error reading {manifest_file}"
 
         # For pnpm-lock.yaml, use a special regex pattern.
         if file_type.lower() == "pnpm-lock.yaml":
-            searchstring = rf'^\s*/{re.escape(packagename)}/{re.escape(packageversion)}:'
+            searchstring = rf"^\s*/{re.escape(packagename)}/{re.escape(packageversion)}:"
         else:
             search_patterns = {
-                "package.json":         rf'"{packagename}":\s*"[\^~]?{re.escape(packageversion)}"',
-                "yarn.lock":            rf'{packagename}@{packageversion}',
-                "requirements.txt":     rf'^{re.escape(packagename)}\s*(?:==|===|!=|>=|<=|~=|\s+)?\s*{re.escape(packageversion)}(?:\s*;.*)?$',
-                "pyproject.toml":       rf'{packagename}\s*=\s*"{re.escape(packageversion)}"',
-                "Pipfile":              rf'"{packagename}"\s*=\s*"{re.escape(packageversion)}"',
-                "go.mod":               rf'require\s+{re.escape(packagename)}\s+{re.escape(packageversion)}',
-                "go.sum":               rf'{re.escape(packagename)}\s+{re.escape(packageversion)}',
-                "pom.xml":              rf'<artifactId>{re.escape(packagename)}</artifactId>\s*<version>{re.escape(packageversion)}</version>',
-                "build.gradle":         rf'implementation\s+"{re.escape(packagename)}:{re.escape(packageversion)}"',
-                "Gemfile":              rf'gem\s+"{re.escape(packagename)}",\s*"{re.escape(packageversion)}"',
-                "Gemfile.lock":         rf'\s+{re.escape(packagename)}\s+\({re.escape(packageversion)}\)',
-                ".csproj":              rf'<PackageReference\s+Include="{re.escape(packagename)}"\s+Version="{re.escape(packageversion)}"\s*/>',
-                ".fsproj":              rf'<PackageReference\s+Include="{re.escape(packagename)}"\s+Version="{re.escape(packageversion)}"\s*/>',
-                "paket.dependencies":   rf'nuget\s+{re.escape(packagename)}\s+{re.escape(packageversion)}',
-                "Cargo.toml":           rf'{re.escape(packagename)}\s*=\s*"{re.escape(packageversion)}"',
-                "build.sbt":            rf'"{re.escape(packagename)}"\s*%\s*"{re.escape(packageversion)}"',
-                "Podfile":              rf'pod\s+"{re.escape(packagename)}",\s*"{re.escape(packageversion)}"',
-                "Package.swift":        rf'\.package\(name:\s*"{re.escape(packagename)}",\s*url:\s*".*?",\s*version:\s*"{re.escape(packageversion)}"\)',
-                "mix.exs":              rf'\{{:{re.escape(packagename)},\s*"{re.escape(packageversion)}"\}}',
-                "composer.json":        rf'"{re.escape(packagename)}":\s*"{re.escape(packageversion)}"',
-                "conanfile.txt":        rf'{re.escape(packagename)}/{re.escape(packageversion)}',
-                "vcpkg.json":           rf'"{re.escape(packagename)}":\s*"{re.escape(packageversion)}"',
+                "package.json": rf'"{packagename}":\s*"[\^~]?{re.escape(packageversion)}"',
+                "yarn.lock": rf"{packagename}@{packageversion}",
+                "requirements.txt": rf"^{re.escape(packagename)}\s*(?:==|===|!=|>=|<=|~=|\s+)?\s*{re.escape(packageversion)}(?:\s*;.*)?$",
+                "pyproject.toml": rf'{packagename}\s*=\s*"{re.escape(packageversion)}"',
+                "Pipfile": rf'"{packagename}"\s*=\s*"{re.escape(packageversion)}"',
+                "go.mod": rf"require\s+{re.escape(packagename)}\s+{re.escape(packageversion)}",
+                "go.sum": rf"{re.escape(packagename)}\s+{re.escape(packageversion)}",
+                "pom.xml": rf"<artifactId>{re.escape(packagename)}</artifactId>\s*<version>{re.escape(packageversion)}</version>",
+                "build.gradle": rf'implementation\s+"{re.escape(packagename)}:{re.escape(packageversion)}"',
+                "Gemfile": rf'gem\s+"{re.escape(packagename)}",\s*"{re.escape(packageversion)}"',
+                "Gemfile.lock": rf"\s+{re.escape(packagename)}\s+\({re.escape(packageversion)}\)",
+                ".csproj": rf'<PackageReference\s+Include="{re.escape(packagename)}"\s+Version="{re.escape(packageversion)}"\s*/>',
+                ".fsproj": rf'<PackageReference\s+Include="{re.escape(packagename)}"\s+Version="{re.escape(packageversion)}"\s*/>',
+                "paket.dependencies": rf"nuget\s+{re.escape(packagename)}\s+{re.escape(packageversion)}",
+                "Cargo.toml": rf'{re.escape(packagename)}\s*=\s*"{re.escape(packageversion)}"',
+                "build.sbt": rf'"{re.escape(packagename)}"\s*%\s*"{re.escape(packageversion)}"',
+                "Podfile": rf'pod\s+"{re.escape(packagename)}",\s*"{re.escape(packageversion)}"',
+                "Package.swift": rf'\.package\(name:\s*"{re.escape(packagename)}",\s*url:\s*".*?",\s*version:\s*"{re.escape(packageversion)}"\)',
+                "mix.exs": rf'\{{:{re.escape(packagename)},\s*"{re.escape(packageversion)}"\}}',
+                "composer.json": rf'"{re.escape(packagename)}":\s*"{re.escape(packageversion)}"',
+                "conanfile.txt": rf"{re.escape(packagename)}/{re.escape(packageversion)}",
+                "vcpkg.json": rf'"{re.escape(packagename)}":\s*"{re.escape(packageversion)}"',
             }
-            searchstring = search_patterns.get(file_type, rf'{re.escape(packagename)}.*{re.escape(packageversion)}')
+            searchstring = search_patterns.get(file_type, rf"{re.escape(packagename)}.*{re.escape(packageversion)}")
 
         log.debug("Using search pattern for %s: %s", file_type, searchstring)
         try:
-            with open(manifest_file, 'r', encoding="utf-8") as file:
+            with open(manifest_file, encoding="utf-8") as file:
                 lines = [line.rstrip("\n") for line in file]
                 log.debug("Total lines in %s: %d", manifest_file, len(lines))
                 for line_number, line_content in enumerate(lines, start=1):
@@ -230,7 +220,7 @@ class Messages:
         return f"https://socket.dev/{url_prefix}/package/{pkg_name}/alerts/{pkg_version}"
 
     @staticmethod
-    def create_security_comment_sarif(diff) -> dict:
+    def create_security_comment_sarif(diff) -> dict:  # noqa: C901
         """
         Render each alert at its known manifest locations and identify advisory rules by advisory ID.
         """
@@ -242,16 +232,14 @@ class Messages:
         sarif_data = {
             "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
             "version": "2.1.0",
-            "runs": [{
-                "tool": {
-                    "driver": {
-                        "name": "Socket Security",
-                        "informationUri": "https://socket.dev",
-                        "rules": []
-                    }
-                },
-                "results": []
-            }]
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {"name": "Socket Security", "informationUri": "https://socket.dev", "rules": []}
+                    },
+                    "results": [],
+                }
+            ],
         }
 
         rules_map = {}
@@ -266,7 +254,12 @@ class Messages:
                 base_rule_id = f"{base_rule_id} {advisory_id}"
             severity = alert.severity
 
-            log.debug("Alert %s - introduced_by: %s, manifests: %s", base_rule_id, alert.introduced_by, getattr(alert, 'manifests', None))
+            log.debug(
+                "Alert %s - introduced_by: %s, manifests: %s",
+                base_rule_id,
+                alert.introduced_by,
+                getattr(alert, "manifests", None),
+            )
             manifest_files = []
             if alert.introduced_by and isinstance(alert.introduced_by, list):
                 for entry in alert.introduced_by:
@@ -275,11 +268,12 @@ class Messages:
                         manifest_files.extend(files)
                     elif isinstance(entry, str):
                         manifest_files.extend([m.strip() for m in entry.split(";") if m.strip()])
-            elif hasattr(alert, 'manifests') and alert.manifests:
+            elif hasattr(alert, "manifests") and alert.manifests:
                 manifest_files = [mf.strip() for mf in alert.manifests.split(";") if mf.strip()]
             if not manifest_files:
                 manifest_files = [
-                    entry["file"] for entry in getattr(alert, "manifest_files", [])
+                    entry["file"]
+                    for entry in getattr(alert, "manifest_files", [])
                     if isinstance(entry, dict) and entry.get("file")
                 ]
 
@@ -295,30 +289,31 @@ class Messages:
                 log.debug("Alert %s - Processing manifest file: %s", base_rule_id, mf)
                 socket_url = Messages.get_manifest_type_url(mf, pkg_name, pkg_version)
                 line_number, line_content = Messages.find_line_in_file(pkg_name, pkg_version, mf)
-                if line_number < 1:
-                    line_number = 1
+                line_number = max(line_number, 1)
                 log.debug("Alert %s: Manifest %s, line %d: %s", base_rule_id, mf, line_number, line_content)
 
                 # Create a unique rule id and name by appending the manifest file.
                 unique_rule_id = f"{base_rule_id} ({mf})"
                 rule_name = f"Alert {base_rule_id} ({mf})"
                 props = {}
-                if hasattr(alert, 'props') and alert.props:
+                if hasattr(alert, "props") and alert.props:
                     props = alert.props
-                suggestion = ''
-                if hasattr(alert, 'suggestion'):
+                suggestion = ""
+                if hasattr(alert, "suggestion"):
                     suggestion = alert.suggestion
-                alert_title = ''
-                if hasattr(alert, 'title'):
+                alert_title = ""
+                if hasattr(alert, "title"):
                     alert_title = alert.title
-                description = ''
-                if hasattr(alert, 'description'):
+                description = ""
+                if hasattr(alert, "description"):
                     description = alert.description
-                short_desc = (f"{props.get('note', '')}<br/><br/>Suggested Action:<br/>{suggestion}"
-                              f"<br/><a href=\"{socket_url}\">{socket_url}</a>")
+                short_desc = (
+                    f"{props.get('note', '')}<br/><br/>Suggested Action:<br/>{suggestion}"
+                    f'<br/><a href="{socket_url}">{socket_url}</a>'
+                )
                 if advisory_id:
                     short_desc = f"{advisory_id}<br/>{short_desc}"
-                full_desc = "{} - {}".format(alert_title, description.replace('\r\n', '<br/>'))
+                full_desc = "{} - {}".format(alert_title, description.replace("\r\n", "<br/>"))
 
                 if unique_rule_id not in rules_map:
                     rules_map[unique_rule_id] = {
@@ -327,23 +322,23 @@ class Messages:
                         "shortDescription": {"text": rule_name},
                         "fullDescription": {"text": full_desc},
                         "helpUri": socket_url,
-                        "defaultConfiguration": {
-                            "level": Messages.map_severity_to_sarif(severity)
-                        },
+                        "defaultConfiguration": {"level": Messages.map_severity_to_sarif(severity)},
                     }
 
                 result_obj = {
                     "ruleId": unique_rule_id,
                     "message": {"text": short_desc},
-                    "locations": [{
-                        "physicalLocation": {
-                            "artifactLocation": {"uri": mf},
-                            "region": {
-                                "startLine": line_number,
-                                "snippet": {"text": line_content},
-                            },
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": {"uri": mf},
+                                "region": {
+                                    "startLine": line_number,
+                                    "snippet": {"text": line_content},
+                                },
+                            }
                         }
-                    }]
+                    ],
                 }
                 results_list.append(result_obj)
 
@@ -377,7 +372,7 @@ class Messages:
         return True
 
     @staticmethod
-    def create_security_comment_sarif_from_facts(
+    def create_security_comment_sarif_from_facts(  # noqa: C901
         components_with_alerts: list,
         reachability_filter: str = "all",
         grouping: str = "instance",
@@ -393,16 +388,14 @@ class Messages:
         sarif_data = {
             "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
             "version": "2.1.0",
-            "runs": [{
-                "tool": {
-                    "driver": {
-                        "name": "Socket Security",
-                        "informationUri": "https://socket.dev",
-                        "rules": []
-                    }
-                },
-                "results": []
-            }]
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {"name": "Socket Security", "informationUri": "https://socket.dev", "rules": []}
+                    },
+                    "results": [],
+                }
+            ],
         }
 
         rules_map = {}
@@ -451,9 +444,8 @@ class Messages:
                 else:
                     rule_id = f"{comp_name}=={comp_version}:{vuln_id}"
                     rule_name = f"Reachability alert {vuln_id} in {comp_name}@{comp_version}"
-                socket_url = (
-                    props.get("url")
-                    or Messages.get_manifest_type_url(manifest_uris[0], comp_name, comp_version)
+                socket_url = props.get("url") or Messages.get_manifest_type_url(
+                    manifest_uris[0], comp_name, comp_version
                 )
 
                 if rule_id not in rules_map:
@@ -463,15 +455,13 @@ class Messages:
                         "shortDescription": {"text": rule_name},
                         "fullDescription": {"text": alert.get("title", rule_name)},
                         "helpUri": socket_url,
-                        "defaultConfiguration": {
-                            "level": Messages.map_severity_to_sarif(severity)
-                        },
+                        "defaultConfiguration": {"level": Messages.map_severity_to_sarif(severity)},
                     }
 
                 message = (
                     f"Reachability: {reachability}. "
                     f"Suggested Action:<br/>{props.get('range', '')}"
-                    f"<br/><a href=\"{socket_url}\">{socket_url}</a>"
+                    f'<br/><a href="{socket_url}">{socket_url}</a>'
                 )
 
                 if grouping == "alert":
@@ -482,15 +472,14 @@ class Messages:
                         grouped_results[alert_key] = {
                             "ruleId": rule_id,
                             "message": {"text": message},
-                            "locations": [{
-                                "physicalLocation": {
-                                    "artifactLocation": {"uri": first_uri},
-                                    "region": {
-                                        "startLine": 1,
-                                        "snippet": {"text": f"{comp_name}@{comp_version}"}
-                                    },
+                            "locations": [
+                                {
+                                    "physicalLocation": {
+                                        "artifactLocation": {"uri": first_uri},
+                                        "region": {"startLine": 1, "snippet": {"text": f"{comp_name}@{comp_version}"}},
+                                    }
                                 }
-                            }],
+                            ],
                             "properties": {
                                 "reachability": reachability,
                                 "reachabilityStates": [reachability],
@@ -501,7 +490,7 @@ class Messages:
                                 "cveId": props.get("cveId"),
                                 "source": "socket-facts",
                                 "socketAlertKey": alert_key,
-                            }
+                            },
                         }
                     else:
                         states = set(existing["properties"].get("reachabilityStates", []))
@@ -522,26 +511,30 @@ class Messages:
                         existing["properties"]["purls"] = sorted(purls)
                 else:
                     for uri in manifest_uris:
-                        results_list.append({
-                            "ruleId": rule_id,
-                            "message": {"text": message},
-                            "locations": [{
-                                "physicalLocation": {
-                                    "artifactLocation": {"uri": uri},
-                                    "region": {
-                                        "startLine": 1,
-                                        "snippet": {"text": f"{comp_name}@{comp_version}"}
-                                    },
-                                }
-                            }],
-                            "properties": {
-                                "reachability": reachability,
-                                "purl": props.get("purl"),
-                                "ghsaId": props.get("ghsaId"),
-                                "cveId": props.get("cveId"),
-                                "source": "socket-facts"
+                        results_list.append(
+                            {
+                                "ruleId": rule_id,
+                                "message": {"text": message},
+                                "locations": [
+                                    {
+                                        "physicalLocation": {
+                                            "artifactLocation": {"uri": uri},
+                                            "region": {
+                                                "startLine": 1,
+                                                "snippet": {"text": f"{comp_name}@{comp_version}"},
+                                            },
+                                        }
+                                    }
+                                ],
+                                "properties": {
+                                    "reachability": reachability,
+                                    "purl": props.get("purl"),
+                                    "ghsaId": props.get("ghsaId"),
+                                    "cveId": props.get("cveId"),
+                                    "source": "socket-facts",
+                                },
                             }
-                        })
+                        )
 
         if grouping == "alert":
             for grouped in grouped_results.values():
@@ -565,12 +558,7 @@ class Messages:
                 if alert.error:
                     scan_failed = True
                     break
-        output = {
-            "scan_failed": scan_failed,
-            "new_alerts": [],
-            "full_scan_id": diff.id,
-            "diff_url": diff.diff_url
-        }
+        output = {"scan_failed": scan_failed, "new_alerts": [], "full_scan_id": diff.id, "diff_url": diff.diff_url}
         for alert in diff.new_alerts:
             alert: Issue
             output["new_alerts"].append(json.loads(str(alert)))
@@ -628,7 +616,7 @@ class Messages:
         )
 
         # Generate UUID5 (deterministic) from namespace and unique string
-        namespace = uuid.UUID('6ba7b810-9dad-11d1-80b4-00c04fd430c8')  # DNS namespace
+        namespace = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")  # DNS namespace
         return str(uuid.uuid5(namespace, unique_str))
 
     @staticmethod
@@ -670,20 +658,17 @@ class Messages:
                     values = [values]
                 elif not isinstance(values, (list, tuple)):
                     continue
-                for value in values:
-                    if not isinstance(value, str) or not value.strip():
+                for raw_value in values:
+                    if not isinstance(raw_value, str) or not raw_value.strip():
                         continue
-                    value = value.strip()
+                    value = raw_value.strip()
                     identifier_key = (identifier_type, value.upper())
                     if identifier_key in seen:
                         continue
                     seen.add(identifier_key)
-                    identifiers.append({
-                        "type": identifier_type,
-                        "name": value,
-                        "value": value,
-                        "url": f"{url_prefix}{value}"
-                    })
+                    identifiers.append(
+                        {"type": identifier_type, "name": value, "value": value, "url": f"{url_prefix}{value}"}
+                    )
 
         return identifiers
 
@@ -716,18 +701,14 @@ class Messages:
                     manifest_file = candidate
                     break
 
-        location = {
+        return {
             "file": manifest_file or "unknown",
             "dependency": {
-                "package": {
-                    "name": alert.pkg_name
-                },
+                "package": {"name": alert.pkg_name},
                 "version": alert.pkg_version,
-                "direct": bool(getattr(alert, "direct", False))
-            }
+                "direct": bool(getattr(alert, "direct", False)),
+            },
         }
-
-        return location
 
     @staticmethod
     def create_security_comment_gitlab(diff: Diff) -> dict:
@@ -752,30 +733,26 @@ class Messages:
                     "id": "socket-security",
                     "name": "Socket Security",
                     "version": __version__,
-                    "vendor": {
-                        "name": "Socket"
-                    }
+                    "vendor": {"name": "Socket"},
                 },
                 "scanner": {
                     "id": "socket-cli",
                     "name": "Socket CLI",
                     "version": __version__,
-                    "vendor": {
-                        "name": "Socket"
-                    }
+                    "vendor": {"name": "Socket"},
                 },
                 "type": "dependency_scanning",
-                "start_time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
-                "end_time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
-                "status": "success"
+                "start_time": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"),
+                "end_time": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"),
+                "status": "success",
             },
             "vulnerabilities": [],
-            "dependency_files": []
+            "dependency_files": [],
         }
 
         dep_files_map: dict = {}
 
-        all_alerts = list(diff.new_alerts) + list(getattr(diff, 'unchanged_alerts', []))
+        all_alerts = list(diff.new_alerts) + list(getattr(diff, "unchanged_alerts", []))
         seen_ids = set()
         for alert in all_alerts:
             vulnerability_id = Messages.generate_uuid_from_alert_gitlab(alert)
@@ -786,16 +763,16 @@ class Messages:
             vulnerability = {
                 "id": vulnerability_id,
                 "category": "dependency_scanning",
-                "name": alert.title if hasattr(alert, 'title') else f"{alert.type} in {alert.pkg_name}",
+                "name": alert.title if hasattr(alert, "title") else f"{alert.type} in {alert.pkg_name}",
                 "message": f"{alert.pkg_name}@{alert.pkg_version}: {alert.title if hasattr(alert, 'title') else alert.type}",
-                "description": alert.description if hasattr(alert, 'description') and alert.description else "",
+                "description": alert.description if hasattr(alert, "description") and alert.description else "",
                 "severity": Messages.map_socket_severity_to_gitlab(alert.severity),
                 "identifiers": Messages.extract_identifiers_gitlab(alert),
-                "links": [{"url": alert.url}] if hasattr(alert, 'url') and alert.url else [],
-                "location": Messages.extract_location_gitlab(alert)
+                "links": [{"url": alert.url}] if hasattr(alert, "url") and alert.url else [],
+                "location": Messages.extract_location_gitlab(alert),
             }
 
-            if hasattr(alert, 'suggestion') and alert.suggestion:
+            if hasattr(alert, "suggestion") and alert.suggestion:
                 vulnerability["solution"] = alert.suggestion
 
             gitlab_report["vulnerabilities"].append(vulnerability)
@@ -803,18 +780,13 @@ class Messages:
             file_path = vulnerability["location"]["file"]
             if file_path != "unknown":
                 pkg_manager = Messages._pkg_type_to_package_manager(
-                    alert.pkg_type if hasattr(alert, 'pkg_type') else ""
+                    alert.pkg_type if hasattr(alert, "pkg_type") else ""
                 )
                 if file_path not in dep_files_map:
-                    dep_files_map[file_path] = {
-                        "path": file_path,
-                        "package_manager": pkg_manager,
-                        "dependencies": []
-                    }
-                dep_files_map[file_path]["dependencies"].append({
-                    "package": {"name": alert.pkg_name},
-                    "version": alert.pkg_version
-                })
+                    dep_files_map[file_path] = {"path": file_path, "package_manager": pkg_manager, "dependencies": []}
+                dep_files_map[file_path]["dependencies"].append(
+                    {"package": {"name": alert.pkg_name}, "version": alert.pkg_version}
+                )
 
         gitlab_report["dependency_files"] = list(dep_files_map.values())
 
@@ -876,7 +848,7 @@ class Messages:
         if not ancestors:
             return ""
 
-        shown = ancestors[:Messages.INTRODUCED_BY_LIMIT]
+        shown = ancestors[: Messages.INTRODUCED_BY_LIMIT]
         names = ", ".join(f"<code>{Messages.html_text(name)}</code>" for name in shown)
         hidden = len(ancestors) - len(shown)
         if hidden:
@@ -978,10 +950,10 @@ class Messages:
         row = ""
         action = "Block" if any(alert.error for alert in alerts) else "Warn"
         first_alert = alerts[0]
-        
+
         # Use orange diamond for license policy violations
         license_icon = "🔶"
-        
+
         package = f"{first_alert.package_name_with_namespace()}@{first_alert.pkg_version}"
         license_label = Messages.html_text(package)
         license_marker = Messages.alert_package_marker(first_alert, package)
@@ -990,7 +962,7 @@ class Messages:
         license_findings = []
         for alert in alerts:
             license_findings.append(alert.title)
-        
+
         row += f"""
 <!-- start-socket-alert-{license_marker} -->
 <tr>
@@ -1004,17 +976,20 @@ class Messages:
 """
         for finding in license_findings:
             row += f"        <li>{Messages.html_text(finding)}</li>\n"
-        
-        
+
         # Generate proper manifest URL for license violations
         license_manifest_url = Messages.get_manifest_file_url(diff, first_alert.manifests, config)
 
         license_ignore_html = (
-            f"<p><em>Mark the package as acceptable risk:</em> To ignore findings for this package version in this pull request, reply with "
-            f"<code>@SocketSecurity ignore {Messages.html_text(first_alert.pkg_type)}/{license_label}</code>. "
-            f"You can also ignore all packages with <code>@SocketSecurity ignore-all</code>. "
-            f"To ignore an alert for all future pull requests, use Socket's Dashboard to change the triage state of this alert.</p>"
-        ) if show_ignore else ""
+            (
+                f"<p><em>Mark the package as acceptable risk:</em> To ignore findings for this package version in this pull request, reply with "
+                f"<code>@SocketSecurity ignore {Messages.html_text(first_alert.pkg_type)}/{license_label}</code>. "
+                f"You can also ignore all packages with <code>@SocketSecurity ignore-all</code>. "
+                f"To ignore an alert for all future pull requests, use Socket's Dashboard to change the triage state of this alert.</p>"
+            )
+            if show_ignore
+            else ""
+        )
         row += f"""      </ul>
       <p><strong>From:</strong> <a href="{Messages.html_attr(license_manifest_url)}">Manifest File</a></p>
       {Messages.introduced_by_html(first_alert)}
@@ -1039,9 +1014,9 @@ class Messages:
         details_open = ""
         patched_version = Messages.get_patched_version(alert)
         patched_version_html = (
-            "<p><strong>Patched version:</strong> "
-            f"<code>{Messages.html_text(patched_version)}</code></p>"
-            if patched_version else ""
+            f"<p><strong>Patched version:</strong> <code>{Messages.html_text(patched_version)}</code></p>"
+            if patched_version
+            else ""
         )
         # Generate proper manifest URL
         manifest_url = Messages.get_manifest_file_url(diff, alert.manifests, config)
@@ -1050,11 +1025,15 @@ class Messages:
         pkg_marker = Messages.alert_package_marker(alert, package)
         alert_title = Messages.alert_title_with_advisory(alert)
         ignore_html = (
-            f"<p><em>Mark as acceptable risk:</em> To ignore this alert only in this pull request, reply with:<br/>"
-            f"<code>@SocketSecurity ignore {Messages.html_text(alert.pkg_type)}/{pkg_label}</code><br/>"
-            f"Or ignore all future alerts with:<br/>"
-            f"<code>@SocketSecurity ignore-all</code></p>"
-        ) if show_ignore else ""
+            (
+                f"<p><em>Mark as acceptable risk:</em> To ignore this alert only in this pull request, reply with:<br/>"
+                f"<code>@SocketSecurity ignore {Messages.html_text(alert.pkg_type)}/{pkg_label}</code><br/>"
+                f"Or ignore all future alerts with:<br/>"
+                f"<code>@SocketSecurity ignore-all</code></p>"
+            )
+            if show_ignore
+            else ""
+        )
         return f"""
 <!-- start-socket-alert-{pkg_marker} -->
 <tr>
@@ -1147,7 +1126,10 @@ class Messages:
         # Reserve the full table structure and the largest possible omission notices
         # before adding rows, so a large new section cannot displace the footer.
         reserved = (
-            new_header, new_footer, existing_header, existing_footer,
+            new_header,
+            new_footer,
+            existing_header,
+            existing_footer,
             Messages.omitted_comment_alerts("new", len(new_alerts)),
             Messages.omitted_comment_alerts("existing", len(existing_alerts)),
         )
@@ -1168,9 +1150,13 @@ class Messages:
             existing_groups, diff, config, budget - len(new_rows.encode())
         )
         return Messages.normalize_comment_html(
-            new_header + new_rows + new_footer
+            new_header
+            + new_rows
+            + new_footer
             + Messages.omitted_comment_alerts("new", len(new_alerts) - new_count)
-            + existing_header + existing_rows + existing_footer
+            + existing_header
+            + existing_rows
+            + existing_footer
             + Messages.omitted_comment_alerts("existing", len(existing_alerts) - existing_count)
             + report_link
         )
@@ -1184,10 +1170,7 @@ class Messages:
     def omitted_comment_alerts(section: str, count: int) -> str:
         if not count:
             return ""
-        marker = (
-            Messages.NEW_ALERTS_TRUNCATED_MARKER if section == "new"
-            else Messages.EXISTING_ALERTS_TRUNCATED_MARKER
-        )
+        marker = Messages.NEW_ALERTS_TRUNCATED_MARKER if section == "new" else Messages.EXISTING_ALERTS_TRUNCATED_MARKER
         return (
             f"\n{marker}\n\n{count} more {section} alert(s) are not shown here "
             "to keep this comment within GitHub's size limit.\n"
@@ -1205,10 +1188,7 @@ class Messages:
             return "None has a **Block** action, so they don't fail the run."
         if getattr(config, "disable_blocking", False):
             verb = "has" if blocking == 1 else "have"
-            return (
-                f"{blocking} {verb} a **Block** action but don't fail the run, "
-                "because `--disable-blocking` is set."
-            )
+            return f"{blocking} {verb} a **Block** action but don't fail the run, because `--disable-blocking` is set."
         return f"`--strict-blocking` fails the run on the {blocking} with a **Block** action."
 
     @staticmethod
@@ -1222,7 +1202,8 @@ class Messages:
             return []
         new_keys = {alert.consolidation_key() for alert in getattr(diff, "new_alerts", []) or []}
         return [
-            alert for alert in getattr(diff, "unchanged_alerts", []) or []
+            alert
+            for alert in getattr(diff, "unchanged_alerts", []) or []
             if (alert.error or alert.warn) and alert.consolidation_key() not in new_keys
         ]
 
@@ -1279,7 +1260,6 @@ class Messages:
             "low": "https://github-app-statics.socket.dev/severity-0.svg",
         }
         return severity_map.get(severity.lower(), "https://github-app-statics.socket.dev/severity-0.svg")
-
 
     @staticmethod
     def create_next_steps(md: MdUtils, next_steps: dict):
@@ -1360,48 +1340,25 @@ class Messages:
         :param md: MdUtils - Main markdown variable
         :return:
         """
-        alert_table = [
-            "Alert",
-            "Package",
-            "Introduced by",
-            "Manifest File",
-            "CI"
-        ]
+        alert_table = ["Alert", "Package", "Introduced by", "Manifest File", "CI"]
         num_of_alert_columns = len(alert_table)
         next_steps = {}
         ignore_commands = []
         for alert in diff.new_alerts:
             alert: Issue
             if alert.next_step_title not in next_steps:
-                next_steps[alert.next_step_title] = [
-                    alert.description,
-                    alert.suggestion
-                ]
+                next_steps[alert.next_step_title] = [alert.description, alert.suggestion]
             ignore = f"`SocketSecurity ignore {alert.purl}`"
             if ignore not in ignore_commands:
                 ignore_commands.append(ignore)
             manifest_str, source_str = Messages.create_sources(alert)
             purl_url = f"[{alert.purl}]({alert.url})"
-            if alert.error:
-                emoji = ':no_entry_sign:'
-            else:
-                emoji = ':warning:'
-            row = [
-                alert.title,
-                purl_url,
-                source_str,
-                manifest_str,
-                emoji
-            ]
+            emoji = ":no_entry_sign:" if alert.error else ":warning:"
+            row = [alert.title, purl_url, source_str, manifest_str, emoji]
             if row not in alert_table:
                 alert_table.extend(row)
         num_of_alert_rows = len(diff.new_alerts) + 1
-        md.new_table(
-            columns=num_of_alert_columns,
-            rows=num_of_alert_rows,
-            text=alert_table,
-            text_align="left"
-        )
+        md.new_table(columns=num_of_alert_columns, rows=num_of_alert_rows, text=alert_table, text_align="left")
         return md, ignore_commands, next_steps
 
     @staticmethod
@@ -1414,7 +1371,9 @@ class Messages:
         md = MdUtils(file_name="markdown_overview_temp.md")
         md.new_line("<!-- socket-overview-comment-actions -->")
         md.new_header(level=1, title="Socket Security: Dependency Overview")
-        md.new_line("Review the following changes in direct dependencies. Learn more about [socket.dev](https://socket.dev)")
+        md.new_line(
+            "Review the following changes in direct dependencies. Learn more about [socket.dev](https://socket.dev)"
+        )
         md.new_line()
         md = Messages.create_added_table(diff, md)
         md.create_md_file()
@@ -1427,7 +1386,9 @@ class Messages:
         md = MdUtils(file_name="markdown_overview_temp.md")
         md.new_line("<!-- socket-overview-comment-actions -->")
         md.new_header(level=1, title="Socket Security: Dependency Overview")
-        md.new_line("Review the following changes in direct dependencies. Learn more about [socket.dev](https://socket.dev)")
+        md.new_line(
+            "Review the following changes in direct dependencies. Learn more about [socket.dev](https://socket.dev)"
+        )
         md.new_line()
         md.new_line("The amount of dependency changes were to long for this comment. Please check out the full report")
         md.new_line(f"To view more information about this report checkout the [Full Report]({diff.diff_url})")
@@ -1453,7 +1414,7 @@ class Messages:
     # Change types the shared badge host publishes an image for. Removed and
     # replaced have no artwork, so they fall back to a bold text label rather than
     # rendering a broken image; added and updated render the available badges.
-    DIFF_BADGES = {
+    DIFF_BADGES: ClassVar[dict[str, str]] = {
         "Added": "diff-added.svg",
         "Updated": "diff-updated.svg",
     }
@@ -1465,6 +1426,27 @@ class Messages:
         if not badge:
             return f"**{change}**"
         return f"[![{change}](https://github-app-statics.socket.dev/{badge})]({package_url})"
+
+    @staticmethod
+    def _score_to_badge(score: float, url: str) -> str:
+        score_percent = int(score * 100)  # Convert to integer percentage
+        return f"[![{score_percent}](https://github-app-statics.socket.dev/score-{score_percent}.svg)]({url})"
+
+    @staticmethod
+    def _get_score_for_badge(package: Purl, score_name: str) -> float:
+        scores = getattr(package, "scores", None)
+        if isinstance(scores, dict):
+            raw_score = scores.get(score_name)
+        else:
+            raw_score = getattr(scores, score_name, None) if scores is not None else None
+
+        if raw_score is None:
+            return 1.0
+
+        score = float(raw_score)
+        if score > 1:
+            score = score / 100
+        return max(0.0, min(score, 1.0))
 
     @staticmethod
     def create_added_table(diff: Diff, md: MdUtils) -> MdUtils:
@@ -1482,7 +1464,7 @@ class Messages:
             "Vulnerability",
             "Quality",
             "Maintenance",
-            "License"
+            "License",
         ]
         num_of_overview_columns = len(overview_table)
 
@@ -1500,32 +1482,16 @@ class Messages:
                 package_url = f"[{package.purl}]({package.url})"
                 diff_badge = Messages.get_diff_badge(change, package.url)
 
-                # Scores dynamically converted to badge URLs and linked
-                def score_to_badge(score):
-                    score_percent = int(score * 100)  # Convert to integer percentage
-                    return f"[![{score_percent}](https://github-app-statics.socket.dev/score-{score_percent}.svg)]({package.url})"
-
-                def get_score_for_badge(score_name: str) -> float:
-                    scores = getattr(package, "scores", None)
-                    if isinstance(scores, dict):
-                        raw_score = scores.get(score_name)
-                    else:
-                        raw_score = getattr(scores, score_name, None) if scores is not None else None
-
-                    if raw_score is None:
-                        return 1.0
-
-                    score = float(raw_score)
-                    if score > 1:
-                        score = score / 100
-                    return max(0.0, min(score, 1.0))
-
-                # Generate badges for each score type
-                supply_chain_risk_badge = score_to_badge(get_score_for_badge("supplyChain"))
-                vulnerability_badge = score_to_badge(get_score_for_badge("vulnerability"))
-                quality_badge = score_to_badge(get_score_for_badge("quality"))
-                maintenance_badge = score_to_badge(get_score_for_badge("maintenance"))
-                license_badge = score_to_badge(get_score_for_badge("license"))
+                (
+                    supply_chain_risk_badge,
+                    vulnerability_badge,
+                    quality_badge,
+                    maintenance_badge,
+                    license_badge,
+                ) = (
+                    Messages._score_to_badge(Messages._get_score_for_badge(package, name), package.url)
+                    for name in ("supplyChain", "vulnerability", "quality", "maintenance", "license")
+                )
 
                 # Add the row for this package
                 row = [
@@ -1535,7 +1501,7 @@ class Messages:
                     vulnerability_badge,
                     quality_badge,
                     maintenance_badge,
-                    license_badge
+                    license_badge,
                 ]
                 overview_table.extend(row)
                 count += 1
@@ -1545,10 +1511,7 @@ class Messages:
 
         # Generate Markdown table
         md.new_table(
-            columns=num_of_overview_columns,
-            rows=num_of_overview_rows,
-            text=overview_table,
-            text_align="center"
+            columns=num_of_overview_columns, rows=num_of_overview_rows, text=overview_table, text_align="center"
         )
         return md
 
@@ -1559,8 +1522,7 @@ class Messages:
         :param details: Purl - Details about the package needed to create the URLs
         :return:
         """
-        package_url = f"[{details.purl}]({details.url})"
-        return package_url
+        return f"[{details.purl}]({details.url})"
 
     @staticmethod
     def create_console_security_alert_table(diff: Diff) -> PrettyTable:
@@ -1570,15 +1532,7 @@ class Messages:
         :return:
         """
         alert_table = PrettyTable(
-            [
-                "Alert",
-                "Package",
-                "Patched Version",
-                "url",
-                "Introduced by",
-                "Manifest File",
-                "CI Status"
-            ]
+            ["Alert", "Package", "Patched Version", "url", "Introduced by", "Manifest File", "CI Status"]
         )
         for alert in diff.new_alerts:
             alert: Issue
@@ -1598,7 +1552,7 @@ class Messages:
                 alert.url,
                 source_str,
                 manifest_str,
-                state
+                state,
             ]
             alert_table.add_row(row)
         return alert_table

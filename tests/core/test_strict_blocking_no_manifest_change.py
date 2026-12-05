@@ -76,12 +76,8 @@ def cli_runtime(monkeypatch):
     sdk = MagicMock()
     monkeypatch.setattr(socketcli, "build_socket_sdk", Mock(return_value=sdk))
     monkeypatch.setattr(socketcli, "CliClient", Mock())
-    monkeypatch.setattr(
-        socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock())
-    )
-    git_repo = SimpleNamespace(
-        changed_files=["README.md"], is_default_branch=False, remote_url=None
-    )
+    monkeypatch.setattr(socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock()))
+    git_repo = SimpleNamespace(changed_files=["README.md"], is_default_branch=False, remote_url=None)
     in_git_repo = {"value": True}
 
     def apply_git_context(config):
@@ -94,9 +90,7 @@ def cli_runtime(monkeypatch):
     monkeypatch.setattr(
         Core,
         "has_manifest_files",
-        lambda self, files: any(
-            f.endswith(("package.json", "package-lock.json")) for f in files
-        ),
+        lambda self, files: any(f.endswith(("package.json", "package-lock.json")) for f in files),
     )
     monkeypatch.setattr(Core, "find_files", Mock(return_value=["package.json"]))
     diff = Diff(id="compared")
@@ -158,20 +152,13 @@ def test_no_existing_blocker_passes_a_change_without_manifests(cli_runtime, mode
 def test_disable_blocking_still_wins(cli_runtime):
     cli_runtime.diff.unchanged_alerts = [_existing_blocker()]
 
-    assert (
-        cli_runtime.run(["--enable-diff", "--strict-blocking", "--disable-blocking"])
-        == 0
-    )
+    assert cli_runtime.run(["--enable-diff", "--strict-blocking", "--disable-blocking"]) == 0
     cli_runtime.compare.assert_called_once()
 
 
 @pytest.mark.parametrize("mode, git", MODES)
-def test_without_strict_blocking_the_full_scan_fallback_is_unchanged(
-    cli_runtime, mode, git
-):
-    cli_runtime.full_scan.return_value = Diff(
-        id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()]
-    )
+def test_without_strict_blocking_the_full_scan_fallback_is_unchanged(cli_runtime, mode, git):
+    cli_runtime.full_scan.return_value = Diff(id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()])
 
     assert cli_runtime.run(mode, git=git) == 0
     cli_runtime.full_scan.assert_called_once()
@@ -201,17 +188,11 @@ def test_changed_manifest_still_compares(cli_runtime):
 def comparison(cli_runtime, monkeypatch):
     monkeypatch.setattr(Core, "create_new_diff", cli_runtime.create_new_diff)
     monkeypatch.setattr(Core, "get_org_id_slug", Mock(return_value=("org-id", "acme")))
-    monkeypatch.setattr(
-        Core, "resolve_base_full_scan_id", Mock(return_value="baseline")
-    )
+    monkeypatch.setattr(Core, "resolve_base_full_scan_id", Mock(return_value="baseline"))
     upload = Mock(return_value=SimpleNamespace(id="head"))
     monkeypatch.setattr(Core, "create_full_scan", upload)
-    monkeypatch.setattr(
-        Core, "find_files", Mock(return_value=["package.json", "package-lock.json"])
-    )
-    cli_runtime.sdk.diffscans.create_from_ids.return_value = {
-        "diff_scan": {"id": "comparison"}
-    }
+    monkeypatch.setattr(Core, "find_files", Mock(return_value=["package.json", "package-lock.json"]))
+    cli_runtime.sdk.diffscans.create_from_ids.return_value = {"diff_scan": {"id": "comparison"}}
     cli_runtime.sdk.diffscans.get.return_value = {
         "diff_scan": {
             "artifacts": {
@@ -240,9 +221,7 @@ def github_pull_request(cli_runtime, monkeypatch):
     "event, extra",
     [
         pytest.param("pull_request", [], id="pull-request"),
-        pytest.param(
-            "pull_request", ["--ignore-commit-files"], id="ignore-commit-files"
-        ),
+        pytest.param("pull_request", ["--ignore-commit-files"], id="ignore-commit-files"),
         pytest.param("push", [], id="push-with-pr-number"),
     ],
 )
@@ -278,22 +257,15 @@ def test_code_only_pull_request_maps_comparison_failures(
     if failure == "incomplete-comparison":
         cli_runtime.sdk.diffscans.get.return_value = {"diff_scan": {"incomplete": True}}
     else:
-        cli_runtime.sdk.fullscans.stream.return_value = SimpleNamespace(
-            success=True, artifacts={}
-        )
+        cli_runtime.sdk.fullscans.stream.return_value = SimpleNamespace(success=True, artifacts={})
 
-    assert (
-        cli_runtime.run(["--scm", "github", "--strict-blocking", *policy])
-        == infrastructure_code
-    )
+    assert cli_runtime.run(["--scm", "github", "--strict-blocking", *policy]) == infrastructure_code
     comparison.assert_called_once()
     cli_runtime.sdk.fullscans.stream_diff.assert_not_called()
     github_pull_request.assert_not_called()
 
 
-def test_code_only_pull_request_without_strict_blocking_skips_the_comment(
-    cli_runtime, github_pull_request
-):
+def test_code_only_pull_request_without_strict_blocking_skips_the_comment(cli_runtime, github_pull_request):
     assert cli_runtime.run(["--scm", "github"]) == 0
     cli_runtime.full_scan.assert_called_once()
     cli_runtime.compare.assert_not_called()
@@ -305,14 +277,9 @@ def test_branch_pipeline_still_creates_a_full_scan(cli_runtime, monkeypatch, cap
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     monkeypatch.setenv("GITHUB_REPOSITORY", "acme/repo")
     monkeypatch.delenv("PR_NUMBER", raising=False)
-    cli_runtime.full_scan.return_value = Diff(
-        id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()]
-    )
+    cli_runtime.full_scan.return_value = Diff(id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()])
 
-    assert (
-        cli_runtime.run(["--scm", "github", "--pr-number", "0", "--strict-blocking"])
-        == 0
-    )
+    assert cli_runtime.run(["--scm", "github", "--pr-number", "0", "--strict-blocking"]) == 0
     cli_runtime.full_scan.assert_called_once()
     cli_runtime.compare.assert_not_called()
     assert STRICT_COMPARISON_LOG not in caplog.text
@@ -336,9 +303,7 @@ def test_comparison_is_logged_when_it_runs(cli_runtime, caplog):
     assert STRICT_COMPARISON_LOG in caplog.text
 
 
-def test_skipped_pull_request_event_logs_no_comparison(
-    cli_runtime, monkeypatch, caplog
-):
+def test_skipped_pull_request_event_logs_no_comparison(cli_runtime, monkeypatch, caplog):
     monkeypatch.setenv("GH_API_TOKEN", "test")
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("EVENT_ACTION", "closed")
@@ -364,9 +329,7 @@ def gitlab_pipeline(cli_runtime, monkeypatch):
     return add_comments
 
 
-def test_code_only_merge_request_comments_on_existing_blockers(
-    cli_runtime, gitlab_pipeline, monkeypatch
-):
+def test_code_only_merge_request_comments_on_existing_blockers(cli_runtime, gitlab_pipeline, monkeypatch):
     monkeypatch.setenv("CI_PIPELINE_SOURCE", "merge_request_event")
     monkeypatch.setenv("CI_MERGE_REQUEST_IID", "7")
     monkeypatch.setenv("CI_MERGE_REQUEST_PROJECT_ID", "42")
@@ -383,13 +346,9 @@ def test_code_only_merge_request_comments_on_existing_blockers(
     assert "Existing alerts" in security_comment
 
 
-def test_gitlab_branch_pipeline_still_creates_a_full_scan(
-    cli_runtime, gitlab_pipeline, monkeypatch, caplog
-):
+def test_gitlab_branch_pipeline_still_creates_a_full_scan(cli_runtime, gitlab_pipeline, monkeypatch, caplog):
     monkeypatch.setenv("CI_PIPELINE_SOURCE", "push")
-    cli_runtime.full_scan.return_value = Diff(
-        id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()]
-    )
+    cli_runtime.full_scan.return_value = Diff(id="full", report_url="", diff_url="", new_alerts=[_existing_blocker()])
 
     assert cli_runtime.run(["--scm", "gitlab", "--strict-blocking"]) == 0
     cli_runtime.full_scan.assert_called_once()

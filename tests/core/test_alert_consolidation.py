@@ -5,6 +5,7 @@ collapses alerts on Issue.consolidation_key. Every CVE of one severity on a
 package shares an alert type, so the key has to include the advisory ID, or a
 package's second advisory is dropped along with any blocking action it carries.
 """
+
 from unittest.mock import Mock
 
 import pytest
@@ -156,10 +157,13 @@ def test_gitlab_report_keeps_each_advisory_as_its_own_finding():
 
 
 @pytest.mark.parametrize("advisory", ["", "GHSA-aaaa-aaaa-aaaa"])
-@pytest.mark.parametrize("coordinates", [
-    (("npm", "lodash@4.17.20"), ("pypi", "lodash@4.17.20")),
-    (("maven", "org.first/lodash@4.17.20"), ("maven", "org.second/lodash@4.17.20")),
-])
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        (("npm", "lodash@4.17.20"), ("pypi", "lodash@4.17.20")),
+        (("maven", "org.first/lodash@4.17.20"), ("maven", "org.second/lodash@4.17.20")),
+    ],
+)
 def test_gitlab_report_keeps_distinct_package_coordinates(advisory, coordinates):
     alerts = []
     for index, (ecosystem, purl) in enumerate(coordinates):
@@ -190,10 +194,14 @@ def test_gitlab_report_deduplicates_a_finding_listed_as_new_and_existing():
     assert len(report["vulnerabilities"]) == 1
 
 
-@pytest.mark.parametrize("purl", [
-    "org.first/lodash@4.17.20", "maven/org.first/lodash@4.17.20",
-    "pkg:maven/org.first/lodash@4.17.20",
-])
+@pytest.mark.parametrize(
+    "purl",
+    [
+        "org.first/lodash@4.17.20",
+        "maven/org.first/lodash@4.17.20",
+        "pkg:maven/org.first/lodash@4.17.20",
+    ],
+)
 def test_gitlab_ids_are_stable_across_full_scan_and_diff_purl_formats(purl):
     alert = _cve("GHSA-aaaa-aaaa-aaaa", pkg_type="maven")
     alert.purl = "org.first/lodash@4.17.20"
@@ -205,8 +213,14 @@ def test_gitlab_ids_are_stable_across_full_scan_and_diff_purl_formats(purl):
 
 def test_gitlab_ids_for_findings_without_an_advisory_ignore_manifest_changes():
     alert = Issue(
-        pkg_type="npm", pkg_name="a", pkg_version="1.0.0", purl="a@1.0.0",
-        type="malware", severity="critical", props={}, manifests="package.json",
+        pkg_type="npm",
+        pkg_name="a",
+        pkg_version="1.0.0",
+        purl="a@1.0.0",
+        type="malware",
+        severity="critical",
+        props={},
+        manifests="package.json",
     )
     expected = Messages.generate_uuid_from_alert_gitlab(alert)
     alert.manifests = "nested/package.json"

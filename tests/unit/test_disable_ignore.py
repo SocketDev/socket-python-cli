@@ -16,6 +16,7 @@ from socketsecurity.core.scm_comments import Comments
 
 # --- CLI flag parsing tests ---
 
+
 class TestDisableIgnoreFlag:
     def test_flag_defaults_to_false(self):
         config = CliConfig.from_args(["--api-token", "test"])
@@ -30,39 +31,43 @@ class TestDisableIgnoreFlag:
         assert config.disable_ignore is True
 
     def test_flag_independent_of_disable_blocking(self):
-        config = CliConfig.from_args([
-            "--api-token", "test",
-            "--disable-ignore",
-            "--disable-blocking",
-        ])
+        config = CliConfig.from_args(
+            [
+                "--api-token",
+                "test",
+                "--disable-ignore",
+                "--disable-blocking",
+            ]
+        )
         assert config.disable_ignore is True
         assert config.disable_blocking is True
 
 
 # --- Alert suppression tests ---
 
+
 def _make_alert(**overrides) -> Issue:
-    defaults = dict(
-        pkg_name="lodash",
-        pkg_version="4.17.21",
-        pkg_type="npm",
-        severity="high",
-        title="Known Malware",
-        description="Test description",
-        type="malware",
-        url="https://socket.dev/test",
-        manifests="package.json",
-        props={},
-        key="test-key",
-        purl="pkg:npm/lodash@4.17.21",
-        error=True,
-        warn=False,
-        ignore=False,
-        monitor=False,
-        suggestion="Remove this package",
-        next_step_title="Next steps",
-        emoji="🚨",
-    )
+    defaults = {
+        "pkg_name": "lodash",
+        "pkg_version": "4.17.21",
+        "pkg_type": "npm",
+        "severity": "high",
+        "title": "Known Malware",
+        "description": "Test description",
+        "type": "malware",
+        "url": "https://socket.dev/test",
+        "manifests": "package.json",
+        "props": {},
+        "key": "test-key",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "error": True,
+        "warn": False,
+        "ignore": False,
+        "monitor": False,
+        "suggestion": "Remove this package",
+        "next_step_title": "Next steps",
+        "emoji": "🚨",
+    }
     defaults.update(overrides)
     return Issue(**defaults)
 
@@ -101,9 +106,7 @@ class TestRemoveAlertsRespectedByFlag:
             pkg_name="@socketsecurity/example",
             purl="pkg:npm/@socketsecurity/example@4.17.21",
         )
-        ignore_comment = _make_comment(
-            "SocketSecurity ignore npm/@socketsecurity/example@4.17.21"
-        )
+        ignore_comment = _make_comment("SocketSecurity ignore npm/@socketsecurity/example@4.17.21")
         comments = Comments.check_for_socket_comments({ignore_comment.id: ignore_comment})
 
         assert Comments.remove_alerts(comments, [alert]) == []
@@ -130,35 +133,57 @@ class TestRemoveAlertsRespectedByFlag:
 
     def test_ignore_all_suppresses_all_alerts(self):
         alert1 = _make_alert()
-        alert2 = _make_alert(pkg_name="express", pkg_version="4.18.2",
-                             purl="pkg:npm/express@4.18.2")
+        alert2 = _make_alert(pkg_name="express", pkg_version="4.18.2", purl="pkg:npm/express@4.18.2")
         ignore_comment = _make_comment("SocketSecurity ignore-all")
         comments = Comments.check_for_socket_comments({ignore_comment.id: ignore_comment})
         result = Comments.remove_alerts(comments, [alert1, alert2])
         assert len(result) == 0
 
 
-@pytest.mark.parametrize("command", [
-    "@SocketSecurity ignore npm/lodash@4.17.21", "@SocketSecurity ignore-all",
-])
-@pytest.mark.parametrize("authorized, disable_ignore, expected_exit", [
-    (True, False, 0), (True, True, 1), (False, False, 1), (False, True, 1),
-])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "@SocketSecurity ignore npm/lodash@4.17.21",
+        "@SocketSecurity ignore-all",
+    ],
+)
+@pytest.mark.parametrize(
+    "authorized, disable_ignore, expected_exit",
+    [
+        (True, False, 0),
+        (True, True, 1),
+        (False, False, 1),
+        (False, True, 1),
+    ],
+)
 def test_cli_existing_blocker_respects_ignore_authorization_and_flag(
     monkeypatch, command, authorized, disable_ignore, expected_exit
 ):
     """Exercise the SCM CLI path with real ignore filtering and exit-code handling."""
     argv = [
-        "socketcli", "--api-token", "test", "--scm", "github", "--strict-blocking",
-        "--repo", "repo", "--branch", "feature", "--pr-number", "42",
-        "--files", '["package.json"]',
+        "socketcli",
+        "--api-token",
+        "test",
+        "--scm",
+        "github",
+        "--strict-blocking",
+        "--repo",
+        "repo",
+        "--branch",
+        "feature",
+        "--pr-number",
+        "42",
+        "--files",
+        '["package.json"]',
     ]
     if disable_ignore:
         argv.append("--disable-ignore")
     monkeypatch.setattr(sys, "argv", argv)
     for key, value in {
-        "GH_API_TOKEN": "test", "GITHUB_EVENT_NAME": "pull_request",
-        "EVENT_ACTION": "synchronize", "GITHUB_REPOSITORY": "acme/repo",
+        "GH_API_TOKEN": "test",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "EVENT_ACTION": "synchronize",
+        "GITHUB_REPOSITORY": "acme/repo",
         "DEFAULT_BRANCH": "false",
     }.items():
         monkeypatch.setenv(key, value)
@@ -170,9 +195,14 @@ def test_cli_existing_blocker_respects_ignore_authorization_and_flag(
         1: _make_comment(command),
         2: _make_comment("<!-- socket-security-comment-actions -->", comment_id=2),
     }
-    monkeypatch.setattr(Github, "get_comments_for_pr", lambda self: Comments.check_for_socket_comments(
-        raw_comments, is_authorized=lambda comment: authorized,
-    ))
+    monkeypatch.setattr(
+        Github,
+        "get_comments_for_pr",
+        lambda self: Comments.check_for_socket_comments(
+            raw_comments,
+            is_authorized=lambda comment: authorized,
+        ),
+    )
     posted = Mock()
     monkeypatch.setattr(Github, "add_socket_comments", posted)
     monkeypatch.setattr(Github, "handle_ignore_reactions", Mock())
@@ -207,6 +237,7 @@ def test_cli_existing_blocker_respects_ignore_authorization_and_flag(
 
 
 # --- Comment output tests ---
+
 
 @dataclass
 class _FakeConfig:

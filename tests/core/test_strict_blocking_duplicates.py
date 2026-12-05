@@ -8,6 +8,7 @@ inflating the "EXISTING blocking issues" count in the summary.
 These tests run `Core.create_new_diff` against a mocked diff response, with the
 scan upload mocked out, then check what the output layer renders.
 """
+
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -72,11 +73,13 @@ def _blocking_alert(key, alert_type="malware"):
 def _diff_response(**buckets):
     raw = json.loads((Path(__file__).parent.parent / "data/fullscans/diff/stream_diff.json").read_text())
     artifacts = {name: buckets.get(name, []) for name in BUCKETS}
-    return StreamDiffResponse.from_dict({
-        "success": raw["success"],
-        "status": raw["status"],
-        "data": {**raw["data"], "artifacts": artifacts},
-    })
+    return StreamDiffResponse.from_dict(
+        {
+            "success": raw["success"],
+            "status": raw["status"],
+            "data": {**raw["data"], "artifacts": artifacts},
+        }
+    )
 
 
 def _build_diff(core, response, *, baseline="head"):
@@ -89,7 +92,9 @@ def _build_diff(core, response, *, baseline="head"):
     params = FullScanParams(repo="repo", branch="feature")
     params.include_license_details = True
     return core.create_new_diff(
-        ["/repo"], params, explicit_files=["/repo/package.json"],
+        ["/repo"],
+        params,
+        explicit_files=["/repo/package.json"],
     )
 
 
@@ -108,10 +113,16 @@ def _handler(strict_blocking=True):
 def test_empty_baseline_lists_added_alerts_once(core):
     """Against an empty baseline every package is added and none is unchanged."""
     core.cli_config = CliConfig.from_args(["--api-token", "test", "--strict-blocking"])
-    diff = _build_diff(core, _diff_response(added=[
-        _artifact("added", "a1", "alpha", [_blocking_alert("k1")]),
-        _artifact("added", "a2", "beta", [_blocking_alert("k2")]),
-    ]), baseline=None)
+    diff = _build_diff(
+        core,
+        _diff_response(
+            added=[
+                _artifact("added", "a1", "alpha", [_blocking_alert("k1")]),
+                _artifact("added", "a2", "beta", [_blocking_alert("k2")]),
+            ]
+        ),
+        baseline=None,
+    )
 
     assert len(diff.new_alerts) == 2
     assert diff.unchanged_alerts == []
@@ -129,10 +140,13 @@ def test_empty_baseline_lists_added_alerts_once(core):
 
 def test_real_baseline_lists_new_and_existing_alerts_once_each(core):
     """With a baseline, added alerts are new and unchanged alerts are existing."""
-    diff = _build_diff(core, _diff_response(
-        added=[_artifact("added", "a1", "alpha", [_blocking_alert("k1")])],
-        unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
-    ))
+    diff = _build_diff(
+        core,
+        _diff_response(
+            added=[_artifact("added", "a1", "alpha", [_blocking_alert("k1")])],
+            unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
+        ),
+    )
 
     assert [a.pkg_name for a in diff.new_alerts] == ["alpha"]
     assert [a.pkg_name for a in diff.unchanged_alerts] == ["gamma"]
@@ -149,9 +163,12 @@ def test_real_baseline_lists_new_and_existing_alerts_once_each(core):
 
 def test_real_baseline_fails_on_existing_alerts_alone(core):
     """An unchanged blocking alert fails the run when the API returns it."""
-    diff = _build_diff(core, _diff_response(
-        unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
-    ))
+    diff = _build_diff(
+        core,
+        _diff_response(
+            unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
+        ),
+    )
 
     assert diff.new_alerts == []
     assert not _handler(strict_blocking=True).report_pass(diff)
@@ -159,10 +176,13 @@ def test_real_baseline_fails_on_existing_alerts_alone(core):
 
 
 def test_without_strict_blocking_output_is_unchanged(core):
-    diff = _build_diff(core, _diff_response(
-        added=[_artifact("added", "a1", "alpha", [_blocking_alert("k1")])],
-        unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
-    ))
+    diff = _build_diff(
+        core,
+        _diff_response(
+            added=[_artifact("added", "a1", "alpha", [_blocking_alert("k1")])],
+            unchanged=[_artifact("unchanged", "u1", "gamma", [_blocking_alert("k3")])],
+        ),
+    )
 
     report = _handler(strict_blocking=False).build_json_report(diff)
     assert [a["pkg_name"] for a in report["new_alerts"]] == ["alpha"]
@@ -170,13 +190,22 @@ def test_without_strict_blocking_output_is_unchanged(core):
 
 def test_unchanged_packages_are_keyed_by_artifact_id(core):
     """Transitive unchanged alerts resolve their introducer through the ancestor ID."""
-    diff = _build_diff(core, _diff_response(unchanged=[
-        _artifact("unchanged", "top", "parent"),
-        _artifact(
-            "unchanged", "dep", "child", [_blocking_alert("k5")],
-            direct=False, ancestors=["top"],
+    diff = _build_diff(
+        core,
+        _diff_response(
+            unchanged=[
+                _artifact("unchanged", "top", "parent"),
+                _artifact(
+                    "unchanged",
+                    "dep",
+                    "child",
+                    [_blocking_alert("k5")],
+                    direct=False,
+                    ancestors=["top"],
+                ),
+            ]
         ),
-    ]))
+    )
 
     assert diff.unchanged_alerts[0].introduced_by == [("npm/parent@1.0.0", "package.json")]
 

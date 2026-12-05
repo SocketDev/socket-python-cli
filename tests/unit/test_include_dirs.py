@@ -1,4 +1,5 @@
 """Test directory selection for manifest discovery."""
+
 import sys
 import types
 from contextlib import nullcontext
@@ -21,8 +22,9 @@ BASE_ARGS = ["--api-token", "test-token", "--repo", "test-repo"]
 
 # ---- config parsing ------------------------------------------------------
 
+
 def test_include_dirs_parses_to_list():
-    config = CliConfig.from_args(BASE_ARGS + ["--include-dirs", "build, dist , vendor"])
+    config = CliConfig.from_args([*BASE_ARGS, "--include-dirs", "build, dist , vendor"])
     assert config.included_dirs == ["build", "dist", "vendor"]
 
 
@@ -33,9 +35,10 @@ def test_include_dirs_defaults_empty():
 
 def test_include_dirs_from_config_file(tmp_path):
     import json
+
     cfg = tmp_path / "socketcli.json"
     cfg.write_text(json.dumps({"socketcli": {"include_dirs": ["build", "dist"]}}), encoding="utf-8")
-    config = CliConfig.from_args(BASE_ARGS + ["--config", str(cfg)])
+    config = CliConfig.from_args([*BASE_ARGS, "--config", str(cfg)])
     assert config.included_dirs == ["build", "dist"]
 
 
@@ -44,6 +47,7 @@ def test_module_folder_dirs_is_subset_of_defaults():
 
 
 # ---- find_files integration ----------------------------------------------
+
 
 def _make_core(excluded_dirs):
     core = Core.__new__(Core)
@@ -64,7 +68,8 @@ def test_find_files_excludes_build_by_default(tmp_path, mocker):
     _seed_manifests(tmp_path)
     core = _make_core(set(default_exclude_dirs))
     mocker.patch.object(
-        core, "get_supported_patterns",
+        core,
+        "get_supported_patterns",
         return_value={"pypi": {"requirements.txt": {"pattern": "requirements.txt"}}},
     )
 
@@ -79,7 +84,8 @@ def test_find_files_includes_build_when_unexcluded(tmp_path, mocker):
     _seed_manifests(tmp_path)
     core = _make_core(set(default_exclude_dirs) - {"build"})
     mocker.patch.object(
-        core, "get_supported_patterns",
+        core,
+        "get_supported_patterns",
         return_value={"pypi": {"requirements.txt": {"pattern": "requirements.txt"}}},
     )
 
@@ -99,12 +105,15 @@ def test_unexcluding_does_not_mutate_shared_defaults():
     assert "build" in default_exclude_dirs
 
 
-@pytest.mark.parametrize(("flags", "include_node", "include_other"), [
-    pytest.param([], False, False, id="default"),
-    pytest.param(["--include-module-folders"], True, True, id="module-folders"),
-    pytest.param(["--include-dirs", "node_modules,bower_components,jspm_packages"], True, True, id="include-dirs"),
-    pytest.param(["--include-module-folders", "--exclude-paths", "node_modules"], False, True, id="exclude-paths"),
-])
+@pytest.mark.parametrize(
+    ("flags", "include_node", "include_other"),
+    [
+        pytest.param([], False, False, id="default"),
+        pytest.param(["--include-module-folders"], True, True, id="module-folders"),
+        pytest.param(["--include-dirs", "node_modules,bower_components,jspm_packages"], True, True, id="include-dirs"),
+        pytest.param(["--include-module-folders", "--exclude-paths", "node_modules"], False, True, id="exclude-paths"),
+    ],
+)
 def test_cli_manifest_selection(tmp_path, monkeypatch, mocker, flags, include_node, include_other):
     root_files = {"package-lock.json", "installed.cdx.json"}
     node_files = {
@@ -131,9 +140,19 @@ def test_cli_manifest_selection(tmp_path, monkeypatch, mocker, flags, include_no
     mocker.patch.object(socketcli, "StreamingLogs", return_value=nullcontext(MagicMock()))
     mocker.patch.object(socketcli, "apply_git_context", return_value=(False, None))
     upload = mocker.patch.object(Core, "create_full_scan", return_value=types.SimpleNamespace(id="scan"))
-    monkeypatch.setattr(sys, "argv", [
-        "socketcli", *BASE_ARGS, "--branch", "main", "--target-path", str(tmp_path), *flags,
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "socketcli",
+            *BASE_ARGS,
+            "--branch",
+            "main",
+            "--target-path",
+            str(tmp_path),
+            *flags,
+        ],
+    )
 
     with pytest.raises(SystemExit) as exit_status:
         socketcli.cli()
