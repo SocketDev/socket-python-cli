@@ -515,7 +515,7 @@ class Git:
         """Resolve a qualified branch ref to the branch name used by scan requests."""
         for prefix in ("refs/heads/", "refs/remotes/origin/"):
             if branch.startswith(prefix):
-                return branch.removeprefix(prefix)
+                return branch.removeprefix(prefix) or branch
 
         if not branch.startswith("origin/"):
             return branch

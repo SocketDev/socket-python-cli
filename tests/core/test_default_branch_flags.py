@@ -138,13 +138,21 @@ def test_qualified_default_branch_uses_the_short_branch_name(
     assert _flags(params) == (True, True)
 
 
-def test_qualified_scan_of_another_branch_does_not_mark_it_as_default(
-        cli_runtime, github_dispatch_on_develop  # noqa: F811
+@pytest.mark.parametrize(
+    "branch, expected_branch",
+    [
+        ("refs/heads/main", "main"),
+        ("refs/heads/", "refs/heads/"),
+        ("refs/remotes/origin/", "refs/remotes/origin/"),
+    ],
+)
+def test_qualified_ref_must_name_the_default_branch_to_promote(
+        cli_runtime, github_dispatch_on_develop, branch, expected_branch  # noqa: F811
 ):
-    assert github_dispatch_on_develop(["--branch", "refs/heads/main"]) == 0
+    assert github_dispatch_on_develop(["--branch", branch]) == 0
 
     params = _scan_params(cli_runtime)
-    assert params.branch == "main"
+    assert params.branch == expected_branch
     assert params.make_default_branch is False
 
 
