@@ -1,6 +1,7 @@
 """Which default-branch and head-scan parameters a full scan is created with."""
 
 import pytest
+from git import Repo
 
 from socketsecurity import socketcli
 from socketsecurity.core import Core
@@ -125,6 +126,39 @@ def test_scm_detection_still_marks_the_default_branch_run(
     params = _scan_params(cli_runtime)
     assert _flags(params) == (True, True)
     assert params.commit_message.strip() == "dev work"
+
+
+@pytest.mark.parametrize("branch", ["refs/heads/develop", "origin/develop", "refs/remotes/origin/develop"])
+def test_qualified_default_branch_uses_the_short_branch_name(
+        cli_runtime, github_dispatch_on_develop, branch  # noqa: F811
+):
+    assert github_dispatch_on_develop(["--branch", branch]) == 0
+
+    params = _scan_params(cli_runtime)
+    assert params.branch == "develop"
+    assert _flags(params) == (True, True)
+
+
+def test_qualified_scan_of_another_branch_does_not_mark_it_as_default(
+        cli_runtime, github_dispatch_on_develop  # noqa: F811
+):
+    assert github_dispatch_on_develop(["--branch", "refs/heads/main"]) == 0
+
+    params = _scan_params(cli_runtime)
+    assert params.branch == "main"
+    assert params.make_default_branch is False
+
+
+def test_branch_named_like_a_remote_shorthand_keeps_its_name(
+        cli_runtime, github_dispatch_on_develop, release_tag_checkout  # noqa: F811
+):
+    Repo(release_tag_checkout.path).create_head("origin/develop")
+
+    assert github_dispatch_on_develop(["--branch", "origin/develop"]) == 0
+
+    params = _scan_params(cli_runtime)
+    assert params.branch == "origin/develop"
+    assert params.make_default_branch is False
 
 
 def test_explicit_default_branch_overrides_the_explicit_ref_check(

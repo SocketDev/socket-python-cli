@@ -19,10 +19,10 @@
 ### Fixed
 
 - Automatic default-branch detection checks explicit scan refs against the
-  default branch. An explicit commit must be available in the checkout for
-  automatic promotion. When available, the selected commit supplies the commit
-  message and the Git fallback for the committer. CI actor settings retain
-  precedence.
+  default branch, including qualified branch refs such as `refs/heads/main`.
+  An explicit commit must be available in the checkout for automatic promotion.
+  The selected commit supplies the commit message and Git committer fallback
+  when available. CI actor settings retain precedence.
 
 ## 2.15.10
 
