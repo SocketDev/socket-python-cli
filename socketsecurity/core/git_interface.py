@@ -564,6 +564,11 @@ class Git:
         self.commit_message = commit.message
         self.committer = commit.committer
 
+    @property
+    def explicit_commit_is_missing(self) -> bool:
+        """Whether the requested commit could not be resolved in the checkout."""
+        return bool(self._explicit_commit_sha and not self._explicit_commit_found)
+
     def explicit_ref_allows_default_branch(self) -> bool:
         """
         Whether the ref recorded by apply_explicit_ref can be the default branch:
@@ -571,7 +576,7 @@ class Git:
         in the checkout and on the default branch.
         """
         commit_sha = self._explicit_commit_sha
-        if commit_sha and not self._explicit_commit_found:
+        if self.explicit_commit_is_missing:
             log.info(
                 f"--commit-sha {commit_sha} is not in the local checkout, so the scan "
                 "is not treated as the default branch. Pass --default-branch to mark it."

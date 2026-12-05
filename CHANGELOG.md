@@ -8,6 +8,12 @@
   default branch or updating a branch head. It is mutually exclusive with
   `--default-branch`.
 
+### Changed
+
+- Full scans of tracked branches can update branch heads, so findings from
+  those branches can appear on the organization Alerts page after upgrade.
+  Use `--no-default-branch` to opt a scan out.
+
 ### Fixed
 
 - Automatic default-branch detection checks explicit scan refs against the

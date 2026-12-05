@@ -504,8 +504,9 @@ class CliConfig:
 
         if args.pending_head:
             logging.warning(
-                "--pending-head is deprecated and has no effect. A scan becomes the head scan "
-                "when it runs on the default branch; use --default-branch to mark it as such."
+                "--pending-head is deprecated and has no effect. Full scans ask to become their "
+                "branch's head, which the API grants on the default branch and on tracked "
+                "branches (Settings > Alerts > Scans). Use --no-default-branch to opt out."
             )
 
         # argparse only enforces the mutually exclusive group for real CLI args;

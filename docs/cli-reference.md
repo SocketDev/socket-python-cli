@@ -749,7 +749,16 @@ Example: a GitHub Actions job that runs on `develop`, the default branch, after 
 
 `GITHUB_REF` and `GITHUB_SHA` describe `develop`, so without `--branch` and `--commit-sha` the scan would be marked as the default branch with `develop`'s commit message. With them, the scan is recorded on `main` with the tag's commit message and is not marked, because `main` is not the default branch. A job that passes only `--commit-sha` gets the reachability check alone; if the tag commit is also in `develop`'s history, that scan still qualifies, so add `--no-default-branch`.
 
-A scan on the default branch also becomes that branch's head scan. `--pending-head` is deprecated and has no effect: it is still accepted so existing pipelines keep working, but it logs a warning. Use `--default-branch` instead.
+#### Branch heads
+
+The organization Alerts page shows each repository's branch head scans. A full scan asks to become its branch's head, and the API grants it only on the repository's default branch or a branch that matches the organization's tracked branch patterns (**Settings > Alerts > Scans**). The CLI doesn't know which branches are tracked, so it asks on every eligible run and the API decides. Full scans of untracked branches don't become heads.
+
+- A pull request or merge request scan of a non-default branch doesn't ask, even when no PR number is available.
+- A scan marked as the default branch asks on any run, including a pull request run with an explicit `--default-branch`, as in earlier releases.
+- If a Git checkout lacks the commit named by `--commit-sha`, the scan only requests a head update when `--default-branch` explicitly marks it.
+- `--no-default-branch` never asks. Use it for a scan of a tracked branch that shouldn't update that branch's head.
+
+`--pending-head` is deprecated and has no effect: it is still accepted so existing pipelines keep working, but it logs a warning.
 
 ## Who can ignore an alert
 

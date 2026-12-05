@@ -84,6 +84,7 @@ def cli_runtime(monkeypatch):
         is_default_branch=False,
         remote_url=None,
         explicit_ref_allows_default_branch=lambda: True,
+        explicit_commit_is_missing=False,
     )
     in_git_repo = {"value": True}
 
