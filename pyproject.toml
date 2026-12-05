@@ -54,8 +54,6 @@ dev = [
     "ruff==0.17.6",
     "twine==7.0.0", # for building
     "uv==0.13.10",  # for dependency management
-    "pre-commit==4.7.0",
-    "hatch==1.18.2"
 ]
 
 [project.scripts]
@@ -167,8 +165,3 @@ docstring-code-line-length = "dynamic"
 
 [tool.hatch.build.targets.wheel]
 include = ["socketsecurity", "LICENSE"]
-
-[dependency-groups]
-dev = [
-    "pre-commit>=4.3.0",
-]

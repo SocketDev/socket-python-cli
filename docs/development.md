@@ -89,7 +89,7 @@ GitLab:
 python -m venv .venv
 source .venv/bin/activate
 uv sync
-uv add --dev pre-commit
+uv tool install pre-commit
 pre-commit install
 ```
 

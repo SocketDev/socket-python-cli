@@ -15,7 +15,7 @@ Before opening a pull request, run:
 
 ```bash
 make test
-uv run hatch build
+uv build
 uv run python -m twine check dist/*
 ```
 
