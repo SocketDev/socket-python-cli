@@ -4,7 +4,7 @@
 
 ### Added
 
-- With `--reach-incomplete-analysis-as-error`, reachability reports an analysis
+- With `--reach-incomplete-analysis-as-error`, reachability analysis reports an analysis
   error if it stops early before finding a path to a vulnerability. Pair it with
   `--reach-continue-on-analysis-errors` to fall back to precomputed results.
 
