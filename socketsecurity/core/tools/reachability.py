@@ -176,6 +176,7 @@ class ReachabilityAnalyzer:
         reach_debug: bool = False,
         disable_external_tool_checks: bool = False,
         disable_dependency_downloads: bool = False,
+        incomplete_analysis_as_error: bool = False,
     ) -> Dict[str, Any]:
         """
         Run reachability analysis.
@@ -268,6 +269,9 @@ class ReachabilityAnalyzer:
 
         if use_only_pregenerated_sboms:
             coana_args.append("--use-only-pregenerated-sboms")
+
+        if incomplete_analysis_as_error:
+            coana_args.append("--incomplete-analysis-as-error")
 
         if continue_on_analysis_errors:
             coana_args.append("--reach-continue-on-analysis-errors")
