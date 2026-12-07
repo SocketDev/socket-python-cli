@@ -47,6 +47,7 @@ def test_get_repo_info(core, mock_sdk_with_responses):
         core.config.org_slug,
         "test",
         use_types=True,
+        workspace=None,
     )
     
     # Assert response processed correctly
@@ -120,6 +121,7 @@ def test_get_head_scan_for_repo(core, mock_sdk_with_responses):
         core.config.org_slug,
         "test",
         use_types=True,
+        workspace=None,
     )
     
     # Assert we got the expected head scan ID
