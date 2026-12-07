@@ -11,11 +11,14 @@ dependencies:
 uv sync --all-extras
 ```
 
+To install or migrate the version-sync Git hook, see the
+[development guide](docs/development.md#version-sync-hook).
+
 Before opening a pull request, run:
 
 ```bash
 make test
-uv run hatch build
+uv build
 uv run python -m twine check dist/*
 ```
 
@@ -45,9 +48,9 @@ needs testing:
   updates a pull request comment with the image tag.
 
 Both label-triggered and manually dispatched previews are limited to open pull
-requests whose branches belong to this repository. Each label is handled as a
-separate event, so applying both labels starts two workflow runs. Use manual
-dispatch instead when both artifacts should be published in a single run.
+requests whose branches belong to this repository. Each label starts a separate
+run. Preview runs for the same pull request wait in a queue so both labels can
+publish when a preview is already running.
 
 The workflow reacts when a label is added; pushing another commit while the
 label remains on the pull request does not publish a new preview. To publish the
