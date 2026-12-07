@@ -563,6 +563,7 @@ def main_code(config: Optional[CliConfig] = None):
                         additional_params=config.reach_additional_params,
                         enable_debug=config.enable_debug,
                         use_only_pregenerated_sboms=config.reach_use_only_pregenerated_sboms,
+                        incomplete_analysis_as_error=config.reach_incomplete_analysis_as_error,
                         continue_on_analysis_errors=config.reach_continue_on_analysis_errors,
                         continue_on_install_errors=config.reach_continue_on_install_errors,
                         continue_on_missing_lock_files=config.reach_continue_on_missing_lock_files,
