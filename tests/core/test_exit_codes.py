@@ -313,4 +313,5 @@ def test_repo_create_omits_workspace_when_unset(core):
 
     core.get_repo_info("my-repo")
 
+    assert [call.kwargs["workspace"] for call in core.sdk.repos.repo.call_args_list] == [None, None]
     assert "workspace" not in core.sdk.repos.post.call_args.kwargs

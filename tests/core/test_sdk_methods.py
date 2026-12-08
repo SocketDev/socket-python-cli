@@ -328,6 +328,13 @@ def test_resolve_base_full_scan_id_scopes_head_to_workspace(core):
     params = make_full_scan_params(workspace="customer-a", scan_type="socket_tier1")
 
     assert core.resolve_base_full_scan_id(params) == "workspace-head"
+    core.sdk.repos.repo.assert_called_once_with(
+        core.config.org_slug,
+        "test",
+        use_types=True,
+        workspace="customer-a",
+    )
+    core.sdk.repos.post.assert_not_called()
     core.sdk.fullscans.get.assert_called_once_with(
         core.config.org_slug,
         {
