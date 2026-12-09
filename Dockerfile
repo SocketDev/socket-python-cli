@@ -3,8 +3,6 @@
 # and the Alpine release to the python base below.
 FROM node:24-alpine3.24 AS node
 
-# Alpine pinned: the node stage, the PyPy build and dotnet8-sdk (gone from 3.25)
-# all depend on 3.24.
 FROM python:3-alpine3.24
 LABEL org.opencontainers.image.authors="socket.dev"
 
