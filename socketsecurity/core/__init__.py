@@ -1495,13 +1495,16 @@ class Core:
         license_str = data[0].get('text') if data and len(data) == 1 else ""
         return license_str
 
-    def get_repo_info(self, repo_slug: str, default_branch: str = "socket-default-branch") -> RepositoryInfo:
+    def get_repo_info(
+        self, repo_slug: str, default_branch: str = "socket-default-branch", workspace: Optional[str] = None
+    ) -> RepositoryInfo:
         """
         Gets repository information from the Socket API.
 
         Args:
             repo_slug: Repository slug to get info for
             default_branch: Default branch string to use if the repo doesn't exist
+            workspace: Socket workspace the repository belongs to, if any
 
         Returns:
             RepositoryInfo object
@@ -1517,7 +1520,7 @@ class Core:
             original_level = sdk_logger.level
             sdk_logger.setLevel(logging_std.CRITICAL)
             try:
-                response = self.sdk.repos.repo(self.config.org_slug, repo_slug, use_types=True)
+                response = self.sdk.repos.repo(self.config.org_slug, repo_slug, use_types=True, workspace=workspace)
             finally:
                 # This module logs through "socketdev" too, so a failed lookup must not leave it muted.
                 sdk_logger.setLevel(original_level)
@@ -1543,7 +1546,8 @@ class Core:
                     self.config.org_slug,
                     name=repo_slug,
                     default_branch=default_branch,
-                    visibility=self.config.repo_visibility
+                    visibility=self.config.repo_visibility,
+                    **({"workspace": workspace} if workspace else {}),
                 )
 
                 # Check if the response is empty (failure) or has content (success)
@@ -1551,7 +1555,9 @@ class Core:
                     log.error("Failed to create repository: empty response")
                     raise Exception("Failed to create repository: empty response")
                 else:
-                    response = self.sdk.repos.repo(self.config.org_slug, repo_slug, use_types=True)
+                    response = self.sdk.repos.repo(
+                        self.config.org_slug, repo_slug, use_types=True, workspace=workspace
+                    )
                     if not response.success:
                         raise APIFailure(response.message or "Repository lookup failed", status_code=response.status)
                     return response.data
@@ -1596,7 +1602,7 @@ class Core:
                 empty baseline scan, which reports every dependency in the repository
                 as newly added.
         """
-        repo_info = self.get_repo_info(repo_slug)
+        repo_info = self.get_repo_info(repo_slug, workspace=workspace)
         if workspace or scan_type:
             query_params = {
                 "repo": repo_slug,

@@ -294,3 +294,24 @@ def test_complete_comparison_is_returned(core):
     artifacts = core.get_diff_scan_artifacts("head", "new")
 
     assert artifacts.to_dict() == EMPTY_ARTIFACTS
+
+
+def test_repo_lookup_and_create_carry_the_workspace(core):
+    created = MagicMock(data="repo-info")
+    core.sdk.repos.repo.side_effect = [APIResourceNotFound(status_code=404), created]
+    core.sdk.repos.post.return_value = {"id": "repo"}
+
+    core.get_repo_info("my-repo", workspace="ws")
+
+    assert [c.kwargs["workspace"] for c in core.sdk.repos.repo.call_args_list] == ["ws", "ws"]
+    assert core.sdk.repos.post.call_args.kwargs["workspace"] == "ws"
+
+
+def test_repo_create_omits_workspace_when_unset(core):
+    core.sdk.repos.repo.side_effect = [APIResourceNotFound(status_code=404), MagicMock(data="repo-info")]
+    core.sdk.repos.post.return_value = {"id": "repo"}
+
+    core.get_repo_info("my-repo")
+
+    assert [call.kwargs["workspace"] for call in core.sdk.repos.repo.call_args_list] == [None, None]
+    assert "workspace" not in core.sdk.repos.post.call_args.kwargs
