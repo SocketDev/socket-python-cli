@@ -1334,7 +1334,7 @@ wheels = [
 
 [[package]]
 name = "socketsecurity"
-version = "2.16.4"
+version = "2.16.5"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },

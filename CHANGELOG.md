@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.16.5
+
+### Fixed: Docker image build
+
+- Pinned the Docker image's base to Alpine 3.24 (`python:3-alpine3.24`).
+  Alpine 3.25 no longer packages `dotnet8-sdk`, so the image failed to build
+  and the 2.16.4 image was not published.
+
 ## 2.16.4
 
 ### Changed: bump pinned Coana CLI to 15.15.15
