@@ -1,3 +1,4 @@
+import copy
 import json
 import re
 from typing import Callable, Optional
@@ -41,18 +42,41 @@ class Comments:
         ignore_all, ignore_commands = Comments.get_ignore_options(comments)
         for alert in new_alerts:
             alert: Issue
-            if ignore_all:
-                break
-            else:
-                if any(
-                    Comments.matches_issue(alert, name, version)
-                    for name, version in ignore_commands
-                ):
-                    log.info(f"Alerts for {alert.pkg_name}@{alert.pkg_version} ignored")
-                else:
-                    log.info(f"Adding alert {alert.type} for {alert.pkg_name}@{alert.pkg_version}")
-                    alerts.append(alert)
+            if not ignore_all and not any(
+                Comments.matches_issue(alert, name, version)
+                for name, version in ignore_commands
+            ):
+                log.info(f"Adding alert {alert.type} for {alert.pkg_name}@{alert.pkg_version}")
+                alerts.append(alert)
+                continue
+            kept = Comments.alert_after_ignore(alert)
+            if kept is not None:
+                log.info(
+                    f"Alert {alert.type} for {alert.pkg_name}@{alert.pkg_version} "
+                    f"stays {'error' if kept.error else 'warn'}: "
+                    "the organization's policy doesn't let an ignore remove it"
+                )
+                alerts.append(kept)
+            elif not ignore_all:
+                log.info(f"Alerts for {alert.pkg_name}@{alert.pkg_version} ignored")
         return alerts
+
+    @staticmethod
+    def alert_after_ignore(alert: Issue) -> Optional[Issue]:
+        """The alert as an ignore comment leaves it, or None when the ignore removes it.
+
+        A Block the policy lowers is returned as a copy, so the original still
+        compares unequal to it and counts as ignored.
+        """
+        action = alert.kept_action_after_pull_request_ignore()
+        if action is None:
+            return None
+        if action == "warn" and alert.error:
+            lowered = copy.copy(alert)
+            lowered.error = False
+            lowered.warn = True
+            return lowered
+        return alert
 
     @staticmethod
     def get_ignore_options(comments: dict) -> [bool, list]:
@@ -239,9 +263,15 @@ class Comments:
         kept_alert = False  # Whether any alert row survived the ignore commands
         # Individual ignore commands only account for the rows we can see. A
         # truncated comment still has undisplayed findings unless ignore-all was
-        # explicitly requested, even after its last visible row is removed.
-        has_undisplayed_alerts = not ignore_all and any(
+        # explicitly requested, even after its last visible row is removed. Cut rows
+        # an ignore can't remove count under ignore-all too.
+        has_undisplayed_alerts = any(
             line.strip() in (
+                Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER,
+                Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER,
+                Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER,
+            )
+            or not ignore_all and line.strip() in (
                 Messages.NEW_ALERTS_TRUNCATED_MARKER,
                 Messages.EXISTING_ALERTS_TRUNCATED_MARKER,
             )
@@ -258,7 +288,9 @@ class Comments:
             # Detect the start of an alert section
             if stripped.startswith("<!-- start-socket-alert-"):
                 marker = stripped.removeprefix("<!-- start-socket-alert-").removesuffix(" -->")
-                ignore_section = ignore_all or Comments.matches_alert_marker(marker, ignore_commands)
+                ignore_section = marker not in Messages.KEPT_ALERT_MARKERS and (
+                    ignore_all or Comments.matches_alert_marker(marker, ignore_commands)
+                )
 
                 # If not ignored, include this start marker
                 if not ignore_section:
@@ -283,6 +315,44 @@ class Comments:
             )
 
         return Messages.normalize_comment_html("\n".join(lines))
+
+    @staticmethod
+    def effective_ignores(comments: dict) -> dict:
+        """The comments with only the ignore comments that change the security comment on their own.
+
+        Kept rows carry no package, so without them every command counts, as before.
+        """
+        security = comments.get("security")
+        kept = (
+            *(f"<!-- start-socket-alert-{marker} -->" for marker in Messages.KEPT_ALERT_MARKERS),
+            Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER,
+            Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER,
+            Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER,
+        )
+        if security is None or not any(line.strip() in kept for line in security.body_list):
+            return comments
+        before = Messages.normalize_comment_html("\n".join(line.rstrip("\r") for line in security.body_list))
+        effective = []
+        for comment in comments.get("ignore", []):
+            ignore_all, ignore_commands = Comments.get_ignore_options({"ignore": [comment]})
+            after = Comments.process_updated_security_comment(security, ignore_all, ignore_commands)
+            if Messages.normalize_comment_html(after) != before:
+                effective.append(comment)
+        return {**comments, "ignore": effective}
+
+    @staticmethod
+    def comment_keeps_blocks(body: Optional[str]) -> bool:
+        """Whether the comment lists a Block alert the policy keeps or lowers to Warn.
+
+        Until the next pipeline run renders a lowered one as Warn, it still reads Block.
+        """
+        holding = (
+            f"<!-- start-socket-alert-{Messages.KEPT_ERROR_ALERT_MARKER} -->",
+            f"<!-- start-socket-alert-{Messages.LOWERED_WARN_ALERT_MARKER} -->",
+            Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER,
+            Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER,
+        )
+        return bool(body) and any(line.strip() in holding for line in body.split("\n"))
 
     @staticmethod
     def matches_alert_marker(marker: str, ignore_commands: list[tuple[str, str]]) -> bool:

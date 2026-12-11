@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Dict
+from typing import Dict, Optional
 
 from ..classes import Comment
 from .client import ScmClient
@@ -32,6 +32,6 @@ class SCM(ABC):
         pass
 
     @abstractmethod
-    def remove_comment_alerts(self, comments: Dict[str, Comment]) -> None:
-        """Process and remove alerts from comments"""
+    def remove_comment_alerts(self, comments: Dict[str, Comment]) -> Optional[str]:
+        """Process and remove alerts from comments; return the security comment's body afterwards"""
         pass

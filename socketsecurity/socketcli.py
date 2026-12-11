@@ -802,6 +802,7 @@ def main_code(config: Optional[CliConfig] = None):
         # is already covered by force_api_mode. See the blocking guard after the
         # scan for why this is tracked.
         comparison_ran = True
+        security_comment_body = None
         if scm_event_type == "comment":
             # FIXME: This entire flow should be a separate command called "filter_ignored_alerts_in_comments"
             # It's not related to scanning or diff generation - it just:
@@ -817,7 +818,7 @@ def main_code(config: Optional[CliConfig] = None):
                 # Emit telemetry for ignore comments before +1 reaction is added.
                 # The +1 reaction (added by remove_comment_alerts) serves as the "processed" marker.
                 if "ignore" in comments:
-                    unprocessed = [c for c in comments["ignore"] if _is_unprocessed(c)]
+                    unprocessed = [c for c in Comments.effective_ignores(comments)["ignore"] if _is_unprocessed(c)]
                     if unprocessed:
                         try:
                             events = []
@@ -852,7 +853,7 @@ def main_code(config: Optional[CliConfig] = None):
                             log.warning(f"Failed to send ignore telemetry: {e}")
 
                 log.debug("Removing comment alerts")
-                scm.remove_comment_alerts(comments)
+                security_comment_body = scm.remove_comment_alerts(comments)
             else:
                 log.info("Ignore commands disabled (--disable-ignore), skipping comment processing")
         
@@ -877,6 +878,7 @@ def main_code(config: Optional[CliConfig] = None):
                     log.debug("Removing comment alerts")
                     alerts_before = list(diff.new_alerts)
                     diff.new_alerts = Comments.remove_alerts(comments, diff.new_alerts)
+                    considered = list(alerts_before)
 
                     ignored_alerts = [a for a in alerts_before if a not in diff.new_alerts]
                     # Under --strict-blocking, existing alerts fail the run and appear in
@@ -884,6 +886,7 @@ def main_code(config: Optional[CliConfig] = None):
                     # apply to them as well.
                     if config.strict_blocking and diff.unchanged_alerts:
                         existing_before = list(diff.unchanged_alerts)
+                        considered += existing_before
                         diff.unchanged_alerts = Comments.remove_alerts(comments, diff.unchanged_alerts)
                         ignored_alerts += [a for a in existing_before if a not in diff.unchanged_alerts]
                     # Emit telemetry per-comment so each event carries the comment author.
@@ -941,7 +944,16 @@ def main_code(config: Optional[CliConfig] = None):
 
                             # Mark ignore comments as processed with +1 reaction
                             if hasattr(scm, "handle_ignore_reactions"):
-                                scm.handle_ignore_reactions(comments)
+                                # Where the policy decides what an ignore leaves, only an ignore that changed something is acknowledged.
+                                if any(getattr(a, "action_after_pull_request_ignore", None) is not None for a in considered):
+                                    scm.handle_ignore_reactions({**comments, "ignore": [
+                                        c for c in comments.get("ignore", [])
+                                        if _match_ignored_alerts_for_telemetry(
+                                            ignored_alerts, *Comments.get_ignore_options({"ignore": [c]})
+                                        )
+                                    ]})
+                                else:
+                                    scm.handle_ignore_reactions(comments)
                         except Exception as e:
                             log.warning(f"Failed to send ignore telemetry: {e}")
                 else:
@@ -1131,7 +1143,19 @@ def main_code(config: Optional[CliConfig] = None):
                         parts.append(f"{unchanged_blocking} existing")
                     description = f"{blocking_count} blocking alert(s) found ({', '.join(parts)})"
                 target_url = diff.report_url or diff.diff_url or ""
-                scm.set_commit_status(state, description, target_url)
+                comment_run = scm_event_type == "comment" and not config.disable_ignore
+                if comment_run and security_comment_body is None:
+                    log.info(
+                        "Not setting the commit status: this comment-triggered run found no Socket "
+                        "security comment to read. The pipeline run's status stands."
+                    )
+                elif Comments.comment_keeps_blocks(security_comment_body):
+                    log.info(
+                        "Not setting the commit status: the merge request comment lists a Block alert "
+                        "the policy keeps or lowers to Warn. The next pipeline run sets it."
+                    )
+                else:
+                    scm.set_commit_status(state, description, target_url)
 
         sys.exit(output_handler.return_exit_code(diff))
 
