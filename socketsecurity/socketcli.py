@@ -944,8 +944,8 @@ def main_code(config: Optional[CliConfig] = None):
 
                             # Mark ignore comments as processed with +1 reaction
                             if hasattr(scm, "handle_ignore_reactions"):
-                                # A kept alert stays in the comment, so only an ignore that changed something is acknowledged.
-                                if any(a.kept_action_after_pull_request_ignore() is not None for a in considered):
+                                # Where the policy decides what an ignore leaves, only an ignore that changed something is acknowledged.
+                                if any(getattr(a, "action_after_pull_request_ignore", None) is not None for a in considered):
                                     scm.handle_ignore_reactions({**comments, "ignore": [
                                         c for c in comments.get("ignore", [])
                                         if _match_ignored_alerts_for_telemetry(
@@ -1143,7 +1143,13 @@ def main_code(config: Optional[CliConfig] = None):
                         parts.append(f"{unchanged_blocking} existing")
                     description = f"{blocking_count} blocking alert(s) found ({', '.join(parts)})"
                 target_url = diff.report_url or diff.diff_url or ""
-                if Comments.comment_keeps_blocks(security_comment_body):
+                comment_run = scm_event_type == "comment" and not config.disable_ignore
+                if comment_run and security_comment_body is None:
+                    log.info(
+                        "Not setting the commit status: this comment-triggered run found no Socket "
+                        "security comment to read. The pipeline run's status stands."
+                    )
+                elif Comments.comment_keeps_blocks(security_comment_body):
                     log.info(
                         "Not setting the commit status: the merge request comment lists a Block alert "
                         "the policy keeps or lowers to Warn. The next pipeline run sets it."

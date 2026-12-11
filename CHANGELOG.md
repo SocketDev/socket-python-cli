@@ -19,7 +19,10 @@
 - A Block alert an ignore lowers to Warn counts as ignored: the ignore comment
   gets its +1 reaction. An ignore comment that changes nothing gets no +1 and
   sends no ignore event.
-- Other organizations see no change.
+- On GitLab with `--enable-commit-status`, a comment-triggered run that finds no
+  Socket security comment no longer sets the commit status to success; the
+  pipeline run's status stands. This applies to every organization.
+- Otherwise, other organizations see no change.
 - Requires `socketdev` 3.7.0.
 
 ## 2.16.6

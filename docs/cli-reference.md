@@ -771,11 +771,8 @@ only from a commenter with write access to the repository. A command from anyone
 else is skipped, logged with the author's name, and the alerts it named stay
 reported. `--disable-ignore` turns the feature off entirely.
 
-On an organization that uses the new Socket Policies, an honored command still
-removes only what the organization's policy lets an ignore pass. An alert the
-policy keeps stays in the reports with the action the policy gives it. When an
-ignore would leave an alert unchanged, its row in the pull or merge request
-comment shows no ignore command.
+On an organization that uses the new Socket Policies, the policy decides what an
+honored command removes. See [Alert Ignoring via PR/MR Comments](#alert-ignoring-via-prmr-comments).
 
 | Provider | How access is determined | If it cannot be determined |
 |:---------|:-------------------------|:---------------------------|
@@ -960,13 +957,12 @@ the GitLab report still includes existing findings.
 
 On an organization that uses the new Socket Policies, the command removes only the
 alerts the organization's policy lets an ignore pass. An alert the policy keeps at
-Block still fails the run, and one the policy lowers to Warn is reported as Warn.
-A comment-triggered run (`issue_comment`) leaves the rows of alerts the policy
-keeps in the comment; the next pipeline run updates them. On GitLab with
-`--enable-commit-status`, that comment-triggered run sets no commit status while
-the comment lists a Block alert the policy keeps or lowers to Warn; the next
-pipeline run sets it. With `--disable-ignore`, the comment-triggered run sets the
-status as before.
+Block still fails the run and stays in the reports. One the policy lowers to Warn
+is reported as Warn, and one it lowers to Monitor drops out of the reports like
+any Monitor alert. When an ignore would leave an alert unchanged, its row in the
+pull or merge request comment shows no ignore command. For what a
+comment-triggered GitLab run does with the commit status, see the
+[CI/CD guide](ci-cd.md#gitlab-ci).
 
 `--disable-ignore` disables these commands. See [Who can ignore an alert](#who-can-ignore-an-alert)
 for authorization rules. To suppress a finding across future PRs, update its policy

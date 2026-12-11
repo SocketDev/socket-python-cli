@@ -380,6 +380,7 @@ def _run_pull_request(monkeypatch, socket_api, *commands, extra_args=()):
         events=events,
         reacted=[call.args[0] for call in reaction.call_args_list],
         new_alerts=handle_output.call_args.args[0].new_alerts,
+        diff=handle_output.call_args.args[0],
         security_comment=posted.call_args.args[0] if posted.called else None,
     )
 
@@ -418,6 +419,18 @@ class TestPullRequestRun:
         assert [e["alert_action"] for e in run.events] == ["error"]
         assert run.reacted
 
+    def test_gitlab_report_keeps_the_kept_and_lowered_blocks(self, monkeypatch, socket_api):
+        _serve_diff_scan(socket_api, added=[
+            _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
+            _artifact("added", "a2", "beta", [_alert("k2", after_ignore="warn")]),
+            _artifact("added", "a3", "gamma", [_alert("k3")]),
+        ])
+
+        run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALL)
+
+        report = Messages.create_security_comment_gitlab(run.diff)
+        assert sorted(v["message"].split(":")[0] for v in report["vulnerabilities"]) == ["alpha@1.0.0", "beta@1.0.0"]
+
     def test_monitor_after_ignore_is_removed(self, monkeypatch, socket_api):
         _serve_diff_scan(socket_api, added=[_artifact("added", "a1", "alpha", [_alert("k1", after_ignore="monitor")])])
 
@@ -426,6 +439,14 @@ class TestPullRequestRun:
         assert run.code == 0
         assert run.new_alerts == []
         assert [e["alert_action"] for e in run.events] == ["error"]
+
+    def test_ignore_of_a_monitor_outcome_gets_a_reaction_and_an_unrelated_one_does_not(self, monkeypatch, socket_api):
+        _serve_diff_scan(socket_api, added=[_artifact("added", "a1", "alpha", [_alert("k1", after_ignore="monitor")])])
+
+        run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALPHA, IGNORE_NO_MATCH)
+
+        assert run.reacted == [1]
+        assert [e["artifact_purl"] for e in run.events] == ["alpha@1.0.0"]
 
     @pytest.mark.parametrize("command", [IGNORE_ALPHA, IGNORE_ALL])
     def test_warn_that_stays_warn_is_not_counted_as_ignored(self, monkeypatch, socket_api, command):
@@ -773,7 +794,7 @@ def _run_comment_only(monkeypatch, socket_api, scm, security_body, *commands, ex
         monkeypatch.setenv(key, value)
 
     adapter = Github if scm == "github" else Gitlab
-    raw_comments = {100: _security(security_body)}
+    raw_comments = {} if security_body is None else {100: _security(security_body)}
     raw_comments.update({i: _comment(body, i) for i, body in enumerate(commands, start=1)})
     get_comments = Mock(side_effect=lambda: Comments.check_for_socket_comments(
         raw_comments, is_authorized=lambda comment: True,
@@ -945,6 +966,10 @@ class TestGitlabCommentOnlyStatus:
         body = _gitlab_body(socket_api, _alert("k1", after_ignore="error"))
 
         assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == []
+
+    @pytest.mark.parametrize("command", ["LGTM", IGNORE_ALPHA])
+    def test_no_security_comment_posts_no_status(self, monkeypatch, socket_api, command):
+        assert _run_gitlab_comment_event(monkeypatch, socket_api, None, command).statuses == []
 
     @pytest.mark.parametrize("command", ["LGTM", IGNORE_ALL])
     def test_truncation_marker_alone_posts_no_status(self, monkeypatch, socket_api, command):

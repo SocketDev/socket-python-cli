@@ -973,8 +973,9 @@ class Messages:
         return ""
 
     QUALIFIED_ALERT_MARKER_PREFIX = "package:"
-    # Rows an ignore comment can't remove. They carry no "@", so no ignore command
-    # matches them, in this version or an older one.
+    # Rows an ignore comment can't remove. These markers leave out the package
+    # coordinate on purpose: a named ignore matches a row by its "<package>@<version>"
+    # marker, so it can't match these.
     KEPT_ERROR_ALERT_MARKER = "kept-error"
     LOWERED_WARN_ALERT_MARKER = "lowered-warn"
     KEPT_WARN_ALERT_MARKER = "kept-warn"
