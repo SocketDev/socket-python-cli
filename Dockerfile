@@ -1,9 +1,9 @@
 # Node.js from the official Alpine image instead of Alpine's nodejs package, which
 # lags Node's security releases. Match the major version to what reachability needs
-# and the Alpine release to the python:3-alpine base below.
+# and the Alpine release to the python base below.
 FROM node:24-alpine3.24 AS node
 
-FROM python:3-alpine
+FROM python:3-alpine3.24
 LABEL org.opencontainers.image.authors="socket.dev"
 
 # Build-time only. Keeps pip's cache out of the layers, and lets the CLI install
@@ -89,8 +89,8 @@ RUN if [ "$DOTNET_VERSION" = "6" ]; then \
 # This is a custom build of PyPy3.12 for Alpine on x86-64.
 ARG TARGETARCH  # Passed by Docker buildx
 RUN if [ "$TARGETARCH" = "amd64" ]; then \
-        PYPY_URL="https://github.com/BarrensZeppelin/alpine-pypy/releases/download/alp3.24.2-pypy3.12-8.0.1/pypy3.12-v8.0.1-linux64-alpine3.24.tar.gz" && \
-        PYPY_SHA256="b6d5dd429c6394f1710a52e3e20d5c9198547caff9528547c457d3f2ed37db09" && \
+        PYPY_URL="https://github.com/BarrensZeppelin/alpine-pypy/releases/download/alp3.24.4-pypy3.12-8.1.1/pypy3.12-v8.1.1-linux64-alpine3.24.tar.gz" && \
+        PYPY_SHA256="c6c630c7a37a97977014cdd6252a6331fb2cfccddffe15a0a5590480f4741c2c" && \
         curl -L -o /tmp/pypy.tar.gz "$PYPY_URL" && \
         echo "$PYPY_SHA256  /tmp/pypy.tar.gz" | sha256sum -c - && \
         mkdir -p /opt/pypy && \

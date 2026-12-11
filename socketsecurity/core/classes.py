@@ -385,6 +385,27 @@ class Issue:
                 return value.strip().upper()
         return ""
 
+    def advisory_ids(self) -> List[str]:
+        """Return distinct advisory IDs for display, using the API spelling and GHSA first."""
+        props = getattr(self, "props", None) or {}
+        ids: List[str] = []
+        seen = set()
+        for prop_name in ADVISORY_ID_PROPS:
+            values = props.get(prop_name)
+            if isinstance(values, str):
+                values = [values]
+            elif not isinstance(values, (list, tuple)):
+                continue
+            for value in values:
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                value = value.strip()
+                if value.upper() in seen:
+                    continue
+                seen.add(value.upper())
+                ids.append(value)
+        return ids
+
     def consolidation_key(self) -> Tuple[str, str, str, str]:
         """Identity used to collapse repeat sightings of one finding into one alert.
 

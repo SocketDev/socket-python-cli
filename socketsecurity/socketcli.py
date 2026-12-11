@@ -22,6 +22,7 @@ from socketsecurity.core.git_interface import Git
 from socketsecurity.core.logging import initialize_logging, set_debug_mode
 from socketsecurity.core.messages import Messages
 from socketsecurity.core.pull_request import (
+    is_pull_request_environment,
     parse_pull_request_number,
     repository_owner,
     resolve_pull_request_context,
@@ -228,6 +229,9 @@ def apply_git_context(config: CliConfig) -> Tuple[bool, Optional[Git]]:
     except NoSuchPathError:
         raise Exception(f"Unable to find path {config.target_path}")
 
+    if config.branch:
+        config.branch = git_repo.scan_branch_name(config.branch)
+    git_repo.apply_explicit_ref(config.branch, config.commit_sha)
     if not config.repo:
         config.repo = git_repo.repo_name
     if not config.commit_sha:
@@ -240,6 +244,43 @@ def apply_git_context(config: CliConfig) -> Tuple[bool, Optional[Git]]:
         # A repository's commit message is unbounded and ships in the query string.
         config.commit_message = truncate_commit_message(git_repo.commit_message)
     return True, git_repo
+
+
+def resolve_default_branch(config: CliConfig, scm, git_repo: Optional[Git]) -> bool:
+    """
+    Whether the scan should become the repository's default branch and head scan.
+
+    --no-default-branch and --default-branch decide on their own. Otherwise the
+    scan qualifies when the SCM adapter or git detects the default branch, and a
+    --branch or --commit-sha that names a different ref than CI must also be the
+    default branch.
+    """
+    if config.no_default_branch:
+        return False
+    if config.default_branch:
+        return True
+    detected = bool(scm is not None and getattr(scm.config, "is_default_branch", False))
+    if git_repo is None:
+        return detected
+    detected = detected or bool(git_repo.is_default_branch)
+    return detected and git_repo.explicit_ref_allows_default_branch()
+
+
+def request_branch_head(
+    config: CliConfig, is_default_branch: bool, pull_request_run: bool, git_repo: Optional[Git]
+) -> bool:
+    """
+    Whether the scan asks the API to make it its branch's head (set_as_pending_head).
+
+    The API promotes a scan only on the repository's default branch or a branch
+    matching the organization's tracked branch patterns, and ignores the request
+    on any other branch.
+    """
+    if config.no_default_branch:
+        return False
+    if is_default_branch:
+        return True
+    return not pull_request_run and not (git_repo is not None and git_repo.explicit_commit_is_missing)
 
 
 def build_socket_sdk(config: CliConfig) -> socketdev:
@@ -522,6 +563,7 @@ def main_code(config: Optional[CliConfig] = None):
                         additional_params=config.reach_additional_params,
                         enable_debug=config.enable_debug,
                         use_only_pregenerated_sboms=config.reach_use_only_pregenerated_sboms,
+                        incomplete_analysis_as_error=config.reach_incomplete_analysis_as_error,
                         continue_on_analysis_errors=config.reach_continue_on_analysis_errors,
                         continue_on_install_errors=config.reach_continue_on_install_errors,
                         continue_on_missing_lock_files=config.reach_continue_on_missing_lock_files,
@@ -584,11 +626,6 @@ def main_code(config: Optional[CliConfig] = None):
             os.environ,
             remote_url=getattr(git_repo, "remote_url", None) if is_repo else None,
         )
-        # Don't override config.default_branch if it was explicitly set via --default-branch flag
-        # Only use SCM detection if --default-branch wasn't provided
-        if scm is not None and not config.default_branch:
-            config.default_branch = scm.config.is_default_branch
-
         # Override files if only-facts-file mode is active
         if facts_file_to_submit:
             specified_files = [facts_file_to_submit]
@@ -702,20 +739,13 @@ def main_code(config: Optional[CliConfig] = None):
                 f"number={pr_number}, url={pr_context.url or 'unavailable'}"
             )
 
-        # Determine if this should be treated as default branch
-        # Priority order:
-        # 1. If --default-branch flag is explicitly set to True, use that
-        # 2. If SCM detected it's the default branch, use that
-        # 3. If it's a git repo, use git_repo.is_default_branch
-        # 4. Otherwise, default to False
-        if config.default_branch:
-            is_default_branch = True
-        elif scm is not None and hasattr(scm.config, 'is_default_branch') and scm.config.is_default_branch:
-            is_default_branch = True
-        elif is_repo and git_repo.is_default_branch:
-            is_default_branch = True
-        else:
-            is_default_branch = False
+        is_default_branch = resolve_default_branch(config, scm, git_repo if is_repo else None)
+        scm_event_type = scm.check_event_type() if scm is not None else None
+        pull_request_run = bool(
+            pr_number
+            or scm_event_type in ("diff", "comment")
+            or is_pull_request_environment(os.environ)
+        )
 
         params = FullScanParams(
             org_slug=org_slug,
@@ -728,7 +758,9 @@ def main_code(config: Optional[CliConfig] = None):
             pull_request=pr_number,
             committers=config.committers,
             make_default_branch=is_default_branch,
-            set_as_pending_head=is_default_branch,
+            set_as_pending_head=request_branch_head(
+                config, is_default_branch, pull_request_run, git_repo
+            ),
             tmp=False,
             scan_type='socket_tier1' if config.reach else 'socket',
             workspace=config.workspace or None,
@@ -761,7 +793,6 @@ def main_code(config: Optional[CliConfig] = None):
                 return False
             return True
 
-        scm_event_type = scm.check_event_type() if scm is not None else None
         if strict_forced_comparison and scm_event_type in (None, "diff"):
             log.info(
                 "No supported manifest triggered a comparison. "

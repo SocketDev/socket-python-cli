@@ -13,6 +13,13 @@ from socketsecurity.core.classes import Diff, Issue, Purl
 
 log = logging.getLogger("socketcli")
 
+# Public advisory pages for the IDs shown in PR/MR comments, keyed by the ID's
+# canonical shape. The GitLab security report links the same two sites.
+ADVISORY_LINK_BASES = (
+    (re.compile(r"^GHSA(-[0-9a-z]{4}){3}$", re.IGNORECASE), "https://github.com/advisories/"),
+    (re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE), "https://nvd.nist.gov/vuln/detail/"),
+)
+
 class Messages:
 
     @staticmethod
@@ -1048,7 +1055,6 @@ class Messages:
         package = f"{alert.package_name_with_namespace()}@{alert.pkg_version}"
         pkg_label = Messages.html_text(package)
         pkg_marker = Messages.alert_package_marker(alert, package)
-        alert_title = Messages.alert_title_with_advisory(alert)
         ignore_html = (
             f"<p><em>Mark as acceptable risk:</em> To ignore this alert only in this pull request, reply with:<br/>"
             f"<code>@SocketSecurity ignore {Messages.html_text(alert.pkg_type)}/{pkg_label}</code><br/>"
@@ -1064,7 +1070,7 @@ class Messages:
   </td>
   <td>
     <details {details_open}>
-      <summary>{pkg_label} - {Messages.html_text(alert_title)}</summary>
+      <summary>{pkg_label} - {Messages.alert_title_html(alert)}</summary>
       <p><strong>Note:</strong> {Messages.html_text(alert.description)}</p>
       {patched_version_html}
       <p><strong>Source:</strong> <a href="{Messages.html_attr(manifest_url)}">Manifest File</a></p>
@@ -1083,17 +1089,82 @@ class Messages:
     """
 
     @staticmethod
+    def _advisory_id_pattern(ids) -> "re.Pattern[str]":
+        """Matches any of the IDs in full, so CVE-2021-2333 does not match inside CVE-2021-23337."""
+        alternatives = "|".join(re.escape(advisory) for advisory in sorted(ids, key=len, reverse=True))
+        return re.compile(rf"(?<![\w-])(?:{alternatives})(?![\w-])", re.IGNORECASE)
+
+    @staticmethod
+    def advisory_ids_for_title(alert: Issue) -> list:
+        """The alert's GHSA and CVE IDs, GHSA first, minus any its title already names."""
+        title = getattr(alert, "title", "") or ""
+        ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
+        return [
+            advisory for advisory in ids
+            if not Messages._advisory_id_pattern([advisory]).search(title)
+        ]
+
+    @staticmethod
     def alert_title_with_advisory(alert: Issue) -> str:
-        """The alert title, followed by its GHSA or CVE ID when it has one.
+        """The alert title, followed by its GHSA and CVE IDs when it has them.
 
         Every CVE of one severity shares a title ("Critical CVE"), so without the
         ID two advisories on the same package render as identical rows.
         """
         title = getattr(alert, "title", "") or ""
-        advisory = alert.advisory_id() if hasattr(alert, "advisory_id") else ""
-        if advisory and advisory not in title.upper():
-            return f"{title} ({advisory})"
+        ids = Messages.advisory_ids_for_title(alert)
+        if ids:
+            return f"{title} ({', '.join(ids)})"
         return title
+
+    @staticmethod
+    def _advisory_link_base(advisory: str) -> str | None:
+        for pattern, base_url in ADVISORY_LINK_BASES:
+            if pattern.match(advisory):
+                return base_url
+        return None
+
+    @staticmethod
+    def advisory_link_html(advisory: str, label_html: str | None = None) -> str:
+        """An advisory ID linked to its public advisory page.
+
+        Only IDs in the canonical GHSA or CVE shape are linked, so an unexpected
+        value renders as escaped text instead of an arbitrary URL path.
+        """
+        label = Messages.html_text(advisory) if label_html is None else label_html
+        base_url = Messages._advisory_link_base(advisory)
+        if base_url is None:
+            return label
+        return f'<a href="{Messages.html_attr(base_url + advisory)}">{label}</a>'
+
+    @staticmethod
+    def alert_title_html(alert: Issue) -> str:
+        """The PR/MR comment row title as HTML.
+
+        The title is escaped. The alert's GHSA and CVE IDs are linked in place where
+        the title names them in full, and the remaining IDs follow once, linked, in
+        parentheses. Only canonical GHSA and CVE IDs become links.
+        """
+        title_html = Messages.html_text(getattr(alert, "title", "") or "")
+        ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
+        remaining = Messages.advisory_ids_for_title(alert)
+        # Canonical IDs are letters, digits and hyphens, which escaping leaves alone.
+        in_title = {
+            advisory.upper(): advisory
+            for advisory in ids
+            if advisory not in remaining and Messages._advisory_link_base(advisory)
+        }
+        if in_title:
+            title_html = Messages._advisory_id_pattern(in_title.values()).sub(
+                lambda match: Messages.advisory_link_html(
+                    in_title[match.group(0).upper()], match.group(0)
+                ),
+                title_html,
+            )
+        if not remaining:
+            return title_html
+        links = ", ".join(Messages.advisory_link_html(advisory) for advisory in remaining)
+        return f"{title_html} ({links})"
 
     @staticmethod
     def security_comment_template(diff: Diff, config=None) -> str:

@@ -196,6 +196,38 @@ class TestRepoAndPendingHeadFlags:
         assert "--repo <repo>" in help_text
 
 
+class TestDefaultBranchFlags:
+    """--no-default-branch is the explicit off switch for --default-branch"""
+
+    BASE_ARGS = ["--api-token", "test-token", "--repo", "test-repo"]
+
+    def test_defaults_are_off(self):
+        config = CliConfig.from_args(self.BASE_ARGS)
+        assert config.default_branch is False
+        assert config.no_default_branch is False
+
+    def test_no_default_branch_parses(self):
+        config = CliConfig.from_args(self.BASE_ARGS + ["--no-default-branch"])
+        assert config.no_default_branch is True
+        assert config.default_branch is False
+
+    @pytest.mark.parametrize("flag", ["--default-branch", "--default_branch"])
+    def test_flags_are_mutually_exclusive(self, flag):
+        with pytest.raises(SystemExit) as exc_info:
+            CliConfig.from_args(self.BASE_ARGS + [flag, "--no-default-branch"])
+        assert exc_info.value.code == 2
+
+    def test_config_file_values_are_mutually_exclusive(self, tmp_path):
+        config_path = tmp_path / "socketcli.toml"
+        config_path.write_text(
+            "[socketcli]\ndefault_branch = true\nno_default_branch = true\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SystemExit) as exc_info:
+            CliConfig.from_args(self.BASE_ARGS + ["--config", str(config_path)])
+        assert exc_info.value.code == 2
+
+
 class TestBaseScanFlags:
     """Tests for the --base-scan-id / --base-commit-sha diff baseline overrides."""
 
@@ -293,6 +325,11 @@ class TestReachAlignmentFlags:
         assert config.reach_debug is True
         assert config.enable_debug is False
 
+    def test_incomplete_analysis_as_error_flag(self):
+        config = CliConfig.from_args(self.BASE_ARGS + ["--reach", "--reach-incomplete-analysis-as-error"])
+        assert config.reach_incomplete_analysis_as_error is True
+        assert config.reach_continue_on_analysis_errors is False
+
     def test_reach_disable_external_tool_checks_flag(self):
         """G1: --reach-disable-external-tool-checks parses to its dest."""
         config = CliConfig.from_args(
@@ -316,6 +353,7 @@ class TestReachAlignmentFlags:
 
     def test_reach_new_flags_default_false(self):
         config = CliConfig.from_args(self.BASE_ARGS + ["--reach"])
+        assert config.reach_incomplete_analysis_as_error is False
         assert config.reach_debug is False
         assert config.reach_disable_external_tool_checks is False
 
