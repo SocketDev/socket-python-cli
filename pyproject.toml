@@ -53,7 +53,7 @@ test = [
 dev = [
     "ruff==0.17.6",
     "twine==7.0.0", # for building
-    "uv==0.13.10",  # for dependency management
+    "uv==0.13.12",  # for dependency management
     "pre-commit==4.7.0",
     "hatch==1.18.2"
 ]
