@@ -3,13 +3,19 @@ on:
   release:
     types: [published]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       id-token: write
       contents: read
-      issues: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,7 +34,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           RAW_VERSION=$(hatch version)
-          echo "VERSION=$RAW_VERSION" >> $GITHUB_ENV
+          echo "VERSION=$RAW_VERSION" >> "$GITHUB_ENV"
+          echo "version=$RAW_VERSION" >> "$GITHUB_OUTPUT"
           if [ "v$RAW_VERSION" != "$REF_NAME" ]; then
             echo "Error: Git tag ($REF_NAME) does not match hatch version (v$RAW_VERSION)"
             exit 1
@@ -135,15 +142,20 @@ jobs:
           build-args: |
             CLI_VERSION=${{ env.VERSION }}
 
-      # Releases are immutable, so a failed run leaves a published GitHub release whose
-      # tag can never be reused, with nothing on PyPI or Docker Hub behind it. A failed
-      # run only notifies whoever published the release, so raise it where the team
-      # will see it.
-      - name: Open an issue for the failed release
-        if: failure()
+  # A timed-out release cannot run its own cleanup steps.
+  report-release:
+    needs: release
+    if: ${{ always() && (needs.release.result == 'failure' || needs.release.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue for an incomplete release
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          VERSION: ${{ env.VERSION }}
+          VERSION: ${{ needs.release.outputs.version }}
+          RESULT: ${{ needs.release.result }}
         with:
           script: |
             const release = context.payload.release;
@@ -152,17 +164,15 @@ jobs:
               `/actions/runs/${context.runId}`;
             const body = [
               `@SocketDev/customer-engineering the release workflow for [${release.tag_name}](${release.html_url}) ` +
-                `(published by @${release.author.login}) failed: ${runUrl}`,
+                `(published by @${release.author.login}) ended with ${process.env.RESULT}: ${runUrl}`,
               '',
               `- Tag: \`${release.tag_name}\``,
               `- Package version at that commit: \`${process.env.VERSION || 'unknown'}\``,
               '',
-              'Check the run for which step failed. If it failed before "Publish to PyPI", nothing reached PyPI or ' +
-                'Docker Hub, but the GitHub release is immutable and its tag can never be reused.',
+              'Check PyPI and Docker Hub before retrying. One publish may have finished. ' +
+                'The GitHub release is immutable and its tag cannot be reused.',
               '',
-              'Before publishing another release:',
-              '',
-              '1. Edit this release\'s notes to say it was not published and name the release that replaces it.',
+              '1. Update the release notes to list what shipped and any replacement release.',
               '2. If the tag and the package version disagree, merge a PR that bumps the version to one with no ' +
                 'existing tag (the Version Check workflow enforces this), then publish a release whose tag matches ' +
                 'that version exactly. Do not pick the next tag number from the releases list.',
@@ -171,7 +181,7 @@ jobs:
             const created = await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: `Release ${release.tag_name} failed`,
+              title: `Release ${release.tag_name} did not finish`,
               body,
             });
-            core.error(`Release failed; opened #${created.data.number}`);
+            core.error(`Incomplete release. Opened #${created.data.number}`);

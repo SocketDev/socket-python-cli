@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.7
+
+- No changes to CLI behavior.
+
 ## 2.16.6
 
 ### Changed: bump pinned Coana CLI to 15.16.0
