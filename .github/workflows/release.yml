@@ -4,8 +4,8 @@ on:
     types: [published]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: cli-release-publish
+  queue: max
 
 jobs:
   release:
@@ -41,39 +41,45 @@ jobs:
             exit 1
           fi
 
-      - name: Check if version exists on PyPI
-        id: version_check
+      - name: Check whether release artifacts exist
+        id: artifacts
+        shell: bash
         env:
           VERSION: ${{ env.VERSION }}
         run: |
-          if curl -s -f https://pypi.org/pypi/socketsecurity/$VERSION/json > /dev/null; then
-            echo "Version ${VERSION} already exists on PyPI"
-            echo "pypi_exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "Version ${VERSION} not found on PyPI - proceeding with PyPI deployment"
-            echo "pypi_exists=false" >> $GITHUB_OUTPUT
-          fi
+          artifact_exists() {
+            local url="$1" status
+            if ! status=$(curl --silent --show-error --location --output /dev/null \
+                --write-out '%{http_code}' --max-time 10 --retry 3 --retry-all-errors \
+                --retry-max-time 30 "$url"); then
+              echo "::error::Could not check $url. Rerun the release after the registry responds." >&2
+              return 1
+            fi
+            case "$status" in
+              200) echo true ;;
+              404) echo false ;;
+              *)
+                echo "::error::Checking $url returned HTTP $status. Rerun the release after the registry responds." >&2
+                return 1
+                ;;
+            esac
+          }
 
-      - name: Check Docker image existence
-        id: docker_check
-        env:
-          VERSION: ${{ env.VERSION }}
-        run: |
-          if curl -s -f "https://hub.docker.com/v2/repositories/socketdev/cli/tags/${VERSION}" > /dev/null; then
-            echo "Docker image socketdev/cli:${VERSION} already exists"
-            echo "docker_exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "docker_exists=false" >> $GITHUB_OUTPUT
-          fi
+          pypi_exists=$(artifact_exists "https://pypi.org/pypi/socketsecurity/${VERSION}/json")
+          docker_exists=$(artifact_exists "https://hub.docker.com/v2/repositories/socketdev/cli/tags/${VERSION}")
+          {
+            echo "pypi_exists=$pypi_exists"
+            echo "docker_exists=$docker_exists"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build package
-        if: steps.version_check.outputs.pypi_exists != 'true'
+        if: steps.artifacts.outputs.pypi_exists == 'false'
         run: |
           pip install hatchling
           hatch build
 
       - name: Publish to PyPI
-        if: steps.version_check.outputs.pypi_exists != 'true'
+        if: steps.artifacts.outputs.pypi_exists == 'false'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
       - name: Set up Docker publishing
@@ -103,7 +109,7 @@ jobs:
               echo "success=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if curl -s -f "https://pypi.org/pypi/socketsecurity/${VERSION}/json" > /dev/null; then
+            if curl -s -f --max-time 10 "https://pypi.org/pypi/socketsecurity/${VERSION}/json" > /dev/null; then
               echo "Release ${VERSION} exists on PyPI (JSON API) but is not in the Simple index yet - CDN propagation delay"
             fi
             if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
@@ -114,10 +120,34 @@ jobs:
           echo "success=false" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Select Docker tags
+        id: docker_tags
+        if: steps.verify_package.outputs.success == 'true' && steps.artifacts.outputs.docker_exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ env.VERSION }}
+        run: |
+          latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+          if [[ -z "$latest_tag" || "$latest_tag" == null ]]; then
+            echo "::error::Could not determine the latest GitHub release."
+            exit 1
+          fi
+
+          {
+            echo 'tags<<EOF'
+            echo "socketdev/cli:$VERSION"
+            # Only the latest release can move the shared tags.
+            if [[ "$RELEASE_TAG" == "$latest_tag" ]]; then
+              echo 'socketdev/cli:latest'
+              echo 'socketdev/cli:stable'
+            fi
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build & Push Docker
-        if: |
-          steps.verify_package.outputs.success == 'true' &&
-          steps.docker_check.outputs.docker_exists != 'true'
+        if: steps.docker_tags.outcome == 'success'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           VERSION: ${{ env.VERSION }}
@@ -133,12 +163,7 @@ jobs:
           # Attach an SPDX SBOM generated from the built image, next to the
           # provenance attestation the action already adds.
           sbom: true
-          # `stable` follows `latest`. To point it at an older release, run
-          # docker-stable.yml.
-          tags: |
-            socketdev/cli:latest
-            socketdev/cli:stable
-            socketdev/cli:${{ env.VERSION }}
+          tags: ${{ steps.docker_tags.outputs.tags }}
           build-args: |
             CLI_VERSION=${{ env.VERSION }}
 
@@ -170,6 +195,7 @@ jobs:
               `- Package version at that commit: \`${process.env.VERSION || 'unknown'}\``,
               '',
               'Check PyPI and Docker Hub before retrying. One publish may have finished. ' +
+                'If the tag matches the package version, rerun this workflow to publish missing artifacts. ' +
                 'The GitHub release is immutable and its tag cannot be reused.',
               '',
               '1. Update the release notes to list what shipped and any replacement release.',
