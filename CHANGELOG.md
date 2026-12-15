@@ -2,7 +2,20 @@
 
 ## 2.16.8
 
-- No changes to CLI behavior.
+### Changed: `@SocketSecurity ignore` follows the organization's Policies
+
+- On an organization that uses the new Socket Policies, an
+  `@SocketSecurity ignore` or `@SocketSecurity ignore-all` comment removes only
+  the alerts the organization's policy lets an ignore pass. An alert the policy
+  keeps at Block still fails the run; one it lowers to Warn is reported as Warn.
+  This applies to new alerts and, with `--strict-blocking`, existing ones.
+- Pull and merge request comments omit the ignore command for alerts that
+  would stay unchanged. The next scan refreshes rows the policy keeps.
+- An effective ignore gets a +1 reaction. A Block lowered to Warn counts
+  as ignored.
+- On GitLab, `--enable-commit-status` reports the scan job's verdict. Rerun
+  the merge request pipeline to refresh the status after an ignore.
+- Requires `socketdev` 3.7.0.
 
 ## 2.16.7
 

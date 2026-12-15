@@ -1320,16 +1320,16 @@ wheels = [
 
 [[package]]
 name = "socketdev"
-version = "3.6.4"
+version = "3.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/7e/34312e7aa26c13debbff255005bfd26c86348e13aeee80c039d652859aee/socketdev-3.6.4.tar.gz", hash = "sha256:882c2e525158da361f9399b6958758b071bdea126c9a03bc2bc7413d3b7348da", size = 193162, upload-time = "2026-11-24T02:08:03.349Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/0b/0f43113559407e653ad600d1ab40e9ffb5f3a795d0f6df41e9e66b7ca909/socketdev-3.7.0.tar.gz", hash = "sha256:e57d40c0f4efd670b621c30f0368b6bc4ded5d067d4a8427bcef0b03e8c77f14", size = 195425, upload-time = "2026-12-15T20:55:56.012Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/43/8391d09646b50955c151137fa61b0ff85284d1098300c30ec23f580b609a/socketdev-3.6.4-py3-none-any.whl", hash = "sha256:01facf828a77916d31012e5a3a77c0fa8655036c61b009966073e42edda279eb", size = 79728, upload-time = "2026-11-24T02:08:01.842Z" },
+    { url = "https://files.pythonhosted.org/packages/56/29/843b1382b39d5b59b5e039928868e34b71cd370c79a20dfec5e4dcef1da8/socketdev-3.7.0-py3-none-any.whl", hash = "sha256:0ef408124108dbbb0b40632ef8b02b534401e652c2415e70573696160201d1b8", size = 80039, upload-time = "2026-12-15T20:55:54.798Z" },
 ]
 
 [[package]]
@@ -1393,7 +1393,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = "==1.2.4" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
-    { name = "socketdev", specifier = "==3.6.4" },
+    { name = "socketdev", specifier = "==3.7.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = "==7.0.0" },
     { name = "uv", marker = "extra == 'dev'", specifier = "==0.13.13" },
 ]
