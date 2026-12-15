@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      version_result: ${{ steps.version_check.outcome }}
+      pypi_lookup_failed: ${{ steps.version_check.outputs.pypi_lookup_failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,12 +46,11 @@ jobs:
 
           # Compare against the latest published PyPI release.
           python3 <<'PY'
-          import json
           import os
           import subprocess
           import tomllib
-          import urllib.request
           from packaging import version
+          from scripts.ci.pypi_lookup import PyPILookupError, fetch_pypi_releases
 
           pr_ver = version.parse(os.environ["PR_VERSION"])
           main_ver = version.parse(os.environ["MAIN_VERSION"])
@@ -76,11 +75,16 @@ jobs:
               )
               raise SystemExit(1)
 
-          with urllib.request.urlopen("https://pypi.org/pypi/socketsecurity/json") as response:
-              pypi_data = json.load(response)
+          try:
+              releases = fetch_pypi_releases()
+          except PyPILookupError as exc:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  print("pypi_lookup_failed=true", file=output)
+              print(f"❌ {exc}")
+              raise SystemExit(1)
 
           published_versions = []
-          for raw in pypi_data.get("releases", {}).keys():
+          for raw in releases:
               parsed = version.parse(raw)
               if not parsed.is_prerelease and not parsed.is_devrelease:
                   published_versions.append(parsed)
@@ -159,10 +163,14 @@ jobs:
       - name: Manage PR Comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CHECK_RESULT: ${{ needs.check_version.outputs.version_result }}
+          CHECK_RESULT: ${{ needs.check_version.result }}
+          PYPI_LOOKUP_FAILED: ${{ needs.check_version.outputs.pypi_lookup_failed }}
         with:
           script: |
             const success = process.env.CHECK_RESULT === 'success';
+            const failureBody = process.env.PYPI_LOOKUP_FAILED === 'true'
+              ? '❌ **Version Check Failed**\n\nThe job could not read the latest release from PyPI. See the job log for details and rerun the check once PyPI is available.'
+              : '❌ **Version Check Failed**\n\nSee the Version Check job log for details.';
             const prNumber = context.payload.pull_request.number;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -191,7 +199,7 @@ jobs:
                   owner: owner,
                   repo: repo,
                   comment_id: versionComment.id,
-                  body: `❌ **Version Check Failed**\n\nPlease increment...`
+                  body: failureBody
                 });
               }
             } else if (!success) {
@@ -200,6 +208,6 @@ jobs:
                 owner: owner,
                 repo: repo,
                 issue_number: prNumber,
-                body: `❌ **Version Check Failed**\n\nPlease increment...`
+                body: failureBody
               });
             }
