@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Fixed `--workspace` so the CLI finds and creates repositories in the selected workspace.
+
 ## 2.16.2
 
 ### Changed: bump pinned Coana CLI to 15.15.13
