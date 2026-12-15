@@ -341,20 +341,6 @@ class Comments:
         return {**comments, "ignore": effective}
 
     @staticmethod
-    def comment_keeps_blocks(body: Optional[str]) -> bool:
-        """Whether the comment lists a Block alert the policy keeps or lowers to Warn.
-
-        Until the next pipeline run renders a lowered one as Warn, it still reads Block.
-        """
-        holding = (
-            f"<!-- start-socket-alert-{Messages.KEPT_ERROR_ALERT_MARKER} -->",
-            f"<!-- start-socket-alert-{Messages.LOWERED_WARN_ALERT_MARKER} -->",
-            Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER,
-            Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER,
-        )
-        return bool(body) and any(line.strip() in holding for line in body.split("\n"))
-
-    @staticmethod
     def matches_alert_marker(marker: str, ignore_commands: list[tuple[str, str]]) -> bool:
         coordinate, separator, pkg_version = marker.rpartition("@")
         if not separator:

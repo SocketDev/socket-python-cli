@@ -582,7 +582,6 @@ class TestPullRequestComment:
         assert "<td><strong>Block</strong></td>" in section
         assert "@SocketSecurity ignore" not in body
         assert "start-socket-alert-alpha@1.0.0" not in body
-        assert Comments.comment_keeps_blocks(body)
 
     def test_block_an_ignore_lowers_is_marked_lowered_and_keeps_its_ignore_line(self, socket_api):
         """A row that still shows Block is never marked kept-warn, so it holds the GitLab status."""
@@ -592,7 +591,6 @@ class TestPullRequestComment:
         assert "<td><strong>Block</strong></td>" in section
         assert "@SocketSecurity ignore npm/alpha@1.0.0" in section
         assert f"start-socket-alert-{Messages.KEPT_WARN_ALERT_MARKER}" not in body
-        assert Comments.comment_keeps_blocks(body)
 
     def test_warn_that_stays_warn_is_marked_kept_warn_without_an_ignore_line(self, socket_api):
         body, _ = _render(socket_api, added=[
@@ -602,7 +600,6 @@ class TestPullRequestComment:
         section = _section(body, Messages.KEPT_WARN_ALERT_MARKER)
         assert "<td><strong>Warn</strong></td>" in section
         assert "@SocketSecurity ignore" not in body
-        assert not Comments.comment_keeps_blocks(body)
 
     @staticmethod
     def _license_group(*members):
@@ -646,7 +643,6 @@ class TestPullRequestComment:
 
         section = _section(run.security_comment, Messages.KEPT_WARN_ALERT_MARKER)
         assert "<td><strong>Warn</strong></td>" in section
-        assert not Comments.comment_keeps_blocks(run.security_comment)
 
     def test_truncation_notes_kept_rows_it_cut(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
@@ -660,7 +656,6 @@ class TestPullRequestComment:
         assert Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER in body
         assert Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER in body
         assert "start-socket-alert-kept-error" not in body
-        assert Comments.comment_keeps_blocks(body)
 
     def test_truncation_without_kept_rows_cut_adds_no_kept_marker(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
@@ -698,7 +693,6 @@ class TestCommentOnlyFlow:
         new_body = _process(kept_rows_body, "@SocketSecurity ignore npm/beta@1.0.0")
 
         assert "start-socket-alert-beta@1.0.0" not in new_body
-        assert Comments.comment_keeps_blocks(new_body)
 
     def test_older_cli_parser_keeps_kept_rows_under_a_typed_ignore(self):
         """Older CLIs remove a section only when matches_alert_marker matches it."""
@@ -716,14 +710,12 @@ class TestCommentOnlyFlow:
 
         assert "No dependency alerts to report" not in new_body
         assert Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER in new_body
-        assert Comments.comment_keeps_blocks(new_body)
 
     def test_comment_without_kept_rows_is_processed_as_before(self, socket_api):
         body, _ = _render(socket_api, added=[_artifact("added", "a1", "alpha", [_alert("k1")])])
 
         assert "No dependency alerts to report" in _process(body, IGNORE_ALL)
         assert "No dependency alerts to report" in _process(body, IGNORE_ALPHA)
-        assert not Comments.comment_keeps_blocks(body)
 
 
 class TestTruncatedRequiredWarn:
@@ -736,7 +728,6 @@ class TestTruncatedRequiredWarn:
         assert Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER in body
         assert f"start-socket-alert-{Messages.KEPT_WARN_ALERT_MARKER}" not in body
         assert len(body.encode()) <= Messages.SECURITY_COMMENT_SIZE_BUDGET
-        assert not Comments.comment_keeps_blocks(body)
         return body
 
     def test_ignore_all_keeps_the_table(self, body):
@@ -746,12 +737,12 @@ class TestTruncatedRequiredWarn:
         assert Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER in new_body
         assert "start-socket-alert-pkg0@1.0.0" not in new_body
 
-    def test_gitlab_ignore_all_keeps_the_table_and_posts_success(self, monkeypatch, socket_api, body):
+    def test_gitlab_ignore_all_keeps_the_table_without_posting_status(self, monkeypatch, socket_api, body):
         run = _run_gitlab_comment_event(monkeypatch, socket_api, body, IGNORE_ALL)
 
         assert "No dependency alerts to report" not in run.updated_body
         assert Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER in run.updated_body
-        assert run.statuses == ["success"]
+        assert run.statuses == []
 
 
 class TestExistingRequiredWarn:
@@ -984,22 +975,21 @@ class TestGitlabCommentOnlyStatus:
         assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == []
 
     @pytest.mark.parametrize("command", ["LGTM", IGNORE_ALPHA])
-    def test_kept_warn_only_posts_success(self, monkeypatch, socket_api, command):
+    def test_kept_warn_only_posts_no_status(self, monkeypatch, socket_api, command):
         body = _gitlab_body(socket_api, _alert("k1", action="warn", after_ignore="warn"))
 
-        assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == ["success"]
+        assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == []
 
     @pytest.mark.parametrize("command", ["LGTM", IGNORE_ALPHA, IGNORE_ALL])
-    def test_comment_without_the_field_posts_success_as_before(self, monkeypatch, socket_api, command):
+    def test_legacy_comment_leaves_status_to_scan_job(self, monkeypatch, socket_api, command):
         body = _gitlab_body(socket_api, _alert("k1"))
 
-        assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == ["success"]
+        assert _run_gitlab_comment_event(monkeypatch, socket_api, body, command).statuses == []
 
-    def test_disable_ignore_reads_no_comments_and_posts_as_before(self, monkeypatch, socket_api):
-        """No new read under --disable-ignore, so the status is today's, kept rows or not."""
+    def test_disable_ignore_reads_no_comments_and_posts_no_status(self, monkeypatch, socket_api):
         body = _gitlab_body(socket_api, _alert("k1", after_ignore="warn"))
 
         run = _run_gitlab_comment_event(monkeypatch, socket_api, body, "LGTM", extra_args=("--disable-ignore",))
 
         assert not run.fetched
-        assert run.statuses == ["success"]
+        assert run.statuses == []

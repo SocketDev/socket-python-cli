@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.16.7
+## 2.16.8
 
 ### Changed: `@SocketSecurity ignore` follows the organization's Policies
 
@@ -9,21 +9,22 @@
   the alerts the organization's policy lets an ignore pass. An alert the policy
   keeps at Block still fails the run; one it lowers to Warn is reported as Warn.
   This applies to new alerts and, with `--strict-blocking`, existing ones.
-- In the pull or merge request comment, a row an ignore would leave unchanged
-  shows no ignore command. A comment-triggered run leaves the rows of alerts the
-  policy keeps in place; the next pipeline run updates them. On GitLab with
-  `--enable-commit-status`, that comment-triggered run sets no commit status
-  while the comment lists a Block alert the policy keeps or lowers to Warn; the
-  next pipeline run sets it. With `--disable-ignore`, the comment-triggered run
-  sets the status as before.
-- A Block alert an ignore lowers to Warn counts as ignored: the ignore comment
-  gets its +1 reaction. An ignore comment that changes nothing gets no +1 and
-  sends no ignore event.
-- On GitLab with `--enable-commit-status`, a comment-triggered run that finds no
-  Socket security comment no longer sets the commit status to success; the
-  pipeline run's status stands. This applies to every organization.
-- Otherwise, other organizations see no change.
+- Pull and merge request comments omit the ignore command for alerts that
+  would stay unchanged. The next scan refreshes rows the policy keeps.
+- An effective ignore gets a +1 reaction. A Block lowered to Warn counts
+  as ignored.
+- On GitLab, `--enable-commit-status` reports the scan job's verdict. Rerun
+  the merge request pipeline to refresh the status after an ignore.
 - Requires `socketdev` 3.7.0.
+
+## 2.16.7
+
+### Changed: bump pinned Coana CLI to 15.16.2
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.0` to
+  `15.16.2`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
 
 ## 2.16.6
 

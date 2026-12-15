@@ -802,7 +802,6 @@ def main_code(config: Optional[CliConfig] = None):
         # is already covered by force_api_mode. See the blocking guard after the
         # scan for why this is tracked.
         comparison_ran = True
-        security_comment_body = None
         if scm_event_type == "comment":
             # FIXME: This entire flow should be a separate command called "filter_ignored_alerts_in_comments"
             # It's not related to scanning or diff generation - it just:
@@ -853,7 +852,7 @@ def main_code(config: Optional[CliConfig] = None):
                             log.warning(f"Failed to send ignore telemetry: {e}")
 
                 log.debug("Removing comment alerts")
-                security_comment_body = scm.remove_comment_alerts(comments)
+                scm.remove_comment_alerts(comments)
             else:
                 log.info("Ignore commands disabled (--disable-ignore), skipping comment processing")
         
@@ -1121,8 +1120,8 @@ def main_code(config: Optional[CliConfig] = None):
                 log.debug("Temporarily enabling disable_blocking: this run created a full scan, not a comparison")
                 config.disable_blocking = True
 
-        # Post commit status to GitLab if enabled
-        if config.enable_commit_status and scm is not None:
+        # Comment jobs have no scan verdict for this commit.
+        if config.enable_commit_status and scm is not None and scm_event_type != "comment":
             from socketsecurity.core.scm.gitlab import Gitlab
             if isinstance(scm, Gitlab) and scm.config.mr_project_id:
                 scm.enable_merge_pipeline_check()
@@ -1143,19 +1142,7 @@ def main_code(config: Optional[CliConfig] = None):
                         parts.append(f"{unchanged_blocking} existing")
                     description = f"{blocking_count} blocking alert(s) found ({', '.join(parts)})"
                 target_url = diff.report_url or diff.diff_url or ""
-                comment_run = scm_event_type == "comment" and not config.disable_ignore
-                if comment_run and security_comment_body is None:
-                    log.info(
-                        "Not setting the commit status: this comment-triggered run found no Socket "
-                        "security comment to read. The pipeline run's status stands."
-                    )
-                elif Comments.comment_keeps_blocks(security_comment_body):
-                    log.info(
-                        "Not setting the commit status: the merge request comment lists a Block alert "
-                        "the policy keeps or lowers to Warn. The next pipeline run sets it."
-                    )
-                else:
-                    scm.set_commit_status(state, description, target_url)
+                scm.set_commit_status(state, description, target_url)
 
         sys.exit(output_handler.return_exit_code(diff))
 

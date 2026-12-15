@@ -482,14 +482,10 @@ socket_scan:
     SOCKET_SECURITY_API_TOKEN: $SOCKET_SECURITY_API_TOKEN
 ```
 
-A run triggered by a merge request comment only rewrites the Socket security
-comment for `@SocketSecurity ignore` commands. With `--enable-commit-status`, it
-sets the commit status only when it read that comment and the comment lists no
-Block alert that the organization's policy keeps or lowers to Warn. Otherwise
-the pipeline run's status stands until the next pipeline run sets it. A
-comment-triggered run never removes a kept alert's row from the comment.
-With `--disable-ignore`, the comment-triggered run reads no comments and sets
-the status as before.
+A merge request comment job handles `@SocketSecurity ignore` commands and leaves
+policy-kept rows in the Socket security comment. With `--enable-commit-status`,
+the scan job owns the commit status. After an ignore changes the outcome, run
+the merge request pipeline again to refresh the status.
 
 ### Azure Pipelines
 
