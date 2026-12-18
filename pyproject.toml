@@ -51,9 +51,9 @@ test = [
     "pytest-watch==4.2.0"
 ]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "twine==7.0.0", # for building
-    "uv==0.13.13",  # for dependency management
+    "uv==0.13.14",  # for dependency management
     "pre-commit==4.7.0",
     "hatch==1.18.2"
 ]
