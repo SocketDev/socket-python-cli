@@ -27,6 +27,23 @@ def parse_pull_request_number(value) -> int:
     return max(0, parsed)
 
 
+def is_pull_request_environment(env: Mapping[str, str]) -> bool:
+    """Whether the CI environment describes a pull or merge request run.
+
+    This holds even when no PR number is available, for example with an
+    explicit ``--pr-number 0``.
+    """
+    if env.get("GITHUB_EVENT_NAME", "").lower() in ("pull_request", "pull_request_target"):
+        return True
+    if env.get("GITHUB_REF", "").startswith("refs/pull/"):
+        return True
+    if env.get("CI_MERGE_REQUEST_IID") or env.get("CI_PIPELINE_SOURCE", "").lower() == "merge_request_event":
+        return True
+    if env.get("BITBUCKET_PR_ID") or parse_pull_request_number(env.get("BUILDKITE_PULL_REQUEST")):
+        return True
+    return env.get("BUILD_REASON", "").lower() == "pullrequest" or bool(env.get("SYSTEM_PULLREQUEST_PULLREQUESTID"))
+
+
 def _http_url(value: str | None) -> str | None:
     """Return ``value`` if it is an http(s) URL with a host, else ``None``.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.15.11
+## 2.16.11
 
 ### Fixed
 
@@ -19,6 +19,118 @@
 - Duplicate SBOM package diagnostics use debug logging, keeping stdout available
   for machine-readable reports.
 - Configuration warnings and errors use the CLI's configured logger.
+
+## 2.16.10
+
+### Changed: bump pinned Coana CLI to 15.16.6
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.5` to
+  `15.16.6`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.9
+
+### Changed: bump pinned Coana CLI to 15.16.5
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.2` to
+  `15.16.5`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.8
+
+### Changed: `@SocketSecurity ignore` follows the organization's Policies
+
+- On an organization that uses the new Socket Policies, an
+  `@SocketSecurity ignore` or `@SocketSecurity ignore-all` comment removes only
+  the alerts the organization's policy lets an ignore pass. An alert the policy
+  keeps at Block still fails the run; one it lowers to Warn is reported as Warn.
+  This applies to new alerts and, with `--strict-blocking`, existing ones.
+- Pull and merge request comments omit the ignore command for alerts that
+  would stay unchanged. The next scan refreshes rows the policy keeps.
+- An effective ignore gets a +1 reaction. A Block lowered to Warn counts
+  as ignored.
+- On GitLab, `--enable-commit-status` reports the scan job's verdict. Rerun
+  the merge request pipeline to refresh the status after an ignore.
+- Requires `socketdev` 3.7.0.
+
+## 2.16.7
+
+### Changed: bump pinned Coana CLI to 15.16.2
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.0` to
+  `15.16.2`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.6
+
+### Changed: bump pinned Coana CLI to 15.16.0
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.15` to
+  `15.16.0`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.5
+
+### Changed: bump pinned Coana CLI to 15.15.15
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.14` to
+  `15.15.15`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.3
+
+### Changed: bump pinned Coana CLI to 15.15.14
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.13` to
+  `15.15.14`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.2
+
+### Changed: bump pinned Coana CLI to 15.15.13
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.15.12` to
+  `15.15.13`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
+## 2.16.1
+
+### Added
+
+- With `--reach-incomplete-analysis-as-error`, reachability analysis reports an analysis
+  error if it stops early before finding a path to a vulnerability. Pair it with
+  `--reach-continue-on-analysis-errors` to fall back to precomputed results.
+
+## 2.16.0
+
+### Added
+
+- Use `--no-default-branch` to prevent a scan from changing the repository's
+  default branch or updating a branch head. It is mutually exclusive with
+  `--default-branch`.
+
+### Changed
+
+- Full scans of tracked branches can update branch heads, so findings from
+  those branches can appear on the organization Alerts page after upgrade.
+  Use `--no-default-branch` to opt a scan out.
+- PR and MR security comments link available GHSA and CVE IDs to their public
+  advisory pages.
+
+### Fixed
+
+- Automatic default-branch detection checks explicit scan refs against the
+  default branch, including qualified branch refs such as `refs/heads/main`.
+  An explicit commit must be available in the checkout for automatic promotion.
+  The selected commit supplies the commit message and Git committer fallback
+  when available. CI actor settings retain precedence.
 
 ## 2.15.10
 

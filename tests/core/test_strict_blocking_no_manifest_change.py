@@ -77,7 +77,13 @@ def cli_runtime(monkeypatch):
     monkeypatch.setattr(socketcli, "build_socket_sdk", Mock(return_value=sdk))
     monkeypatch.setattr(socketcli, "CliClient", Mock())
     monkeypatch.setattr(socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock()))
-    git_repo = SimpleNamespace(changed_files=["README.md"], is_default_branch=False, remote_url=None)
+    git_repo = SimpleNamespace(
+        changed_files=["README.md"],
+        is_default_branch=False,
+        remote_url=None,
+        explicit_ref_allows_default_branch=lambda: True,
+        explicit_commit_is_missing=False,
+    )
     in_git_repo = {"value": True}
 
     def apply_git_context(config):
@@ -244,9 +250,9 @@ def test_code_only_scan_with_pr_context_comments_on_each_existing_blocker(
     security_comment, _, _, post_security, _ = github_pull_request.call_args.args
     assert post_security is True
     assert "Existing alerts (2)" in security_comment
-    assert resolved[0].upper() not in security_comment
+    assert resolved[0].upper() not in security_comment.upper()
     for ghsa, _ in blocking:
-        assert ghsa.upper() in security_comment
+        assert f'<a href="https://github.com/advisories/{ghsa}">{ghsa}</a>' in security_comment
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)

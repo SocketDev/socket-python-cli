@@ -1,6 +1,4 @@
 import importlib.util
-import io
-import json
 import subprocess
 from pathlib import Path
 
@@ -9,8 +7,9 @@ from packaging.version import Version
 
 
 @pytest.fixture
-def version_check():
+def version_check(monkeypatch):
     script = Path(__file__).resolve().parents[2] / ".hooks" / "check_version.py"
+    monkeypatch.syspath_prepend(str(script.parents[1]))
     spec = importlib.util.spec_from_file_location("check_version", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -123,6 +122,27 @@ def test_packaged_version_cannot_move_backwards(version_repo, capsys):
 
 
 def test_latest_pypi_version_ignores_prereleases_and_dev_releases(version_check, monkeypatch):
-    payload = json.dumps({"releases": {"2.12.0": [], "2.11.9": [], "2.13.0rc1": [], "2.13.0.dev1": []}}).encode()
-    monkeypatch.setattr(version_check.urllib.request, "urlopen", lambda _url: io.BytesIO(payload))
+    from scripts.ci import pypi_lookup
+
+    releases = {"2.12.0": [], "2.11.9": [], "2.13.0rc1": [], "2.13.0.dev1": []}
+    monkeypatch.setattr(pypi_lookup, "fetch_pypi_releases", lambda: releases)
     assert version_check.latest_pypi_version() == Version("2.12.0")
+
+
+@pytest.mark.parametrize("changed_path", ["README.md", "socketsecurity/scan.py"])
+def test_pypi_lookup_failure_is_reported_to_ci(
+    version_repo, version_check, monkeypatch, tmp_path, capsys, changed_path
+):
+    from scripts.ci.pypi_lookup import PyPILookupError
+
+    check = version_repo(pr_version="2.12.1", changed_path=changed_path)
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    def unavailable():
+        raise PyPILookupError("PyPI is unavailable after retries")
+
+    monkeypatch.setattr(version_check, "latest_pypi_version", unavailable)
+    assert check() == 1
+    assert output.read_text() == "pypi_lookup_failed=true\n"
+    assert "PyPI is unavailable after retries" in capsys.readouterr().out

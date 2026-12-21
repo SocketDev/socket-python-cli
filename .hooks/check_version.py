@@ -1,11 +1,10 @@
 """Validate release versions for pull requests that change packaged files."""
 
-import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
-import urllib.request
 from pathlib import Path
 
 from packaging.version import Version
@@ -19,13 +18,16 @@ def read_version(source: str) -> Version:
 
 
 def latest_pypi_version() -> Version:
-    with urllib.request.urlopen("https://pypi.org/pypi/socketsecurity/json") as response:
-        releases = json.load(response).get("releases", {})
+    from scripts.ci.pypi_lookup import fetch_pypi_releases
+
+    releases = fetch_pypi_releases()
     versions = (Version(raw) for raw in releases)
     return max((v for v in versions if not v.is_prerelease and not v.is_devrelease), default=Version("0.0.0"))
 
 
 def main() -> int:
+    from scripts.ci.pypi_lookup import PyPILookupError
+
     pr_ver = read_version(Path("socketsecurity/__init__.py").read_text())
     main_ver = read_version(
         subprocess.check_output(["git", "show", "origin/main:socketsecurity/__init__.py"], text=True)
@@ -56,7 +58,14 @@ def main() -> int:
             f"socketsecurity/__init__.py is {pr_ver}. Bump both."
         )
 
-    pypi_ver = latest_pypi_version()
+    try:
+        pypi_ver = latest_pypi_version()
+    except PyPILookupError as error:
+        if github_output := os.environ.get("GITHUB_OUTPUT"):
+            with open(github_output, "a", encoding="utf-8") as output:
+                output.write("pypi_lookup_failed=true\n")
+        print(f"❌ {error}")
+        return 1
     if pr_ver <= pypi_ver:
         return reject(f"❌ Version {pr_ver} is already published on PyPI (latest release: {pypi_ver}). Bump it.")
 
@@ -85,4 +94,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     raise SystemExit(main())

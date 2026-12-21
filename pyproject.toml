@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "socketsecurity"
-version = "2.15.11"
+version = "2.16.11"
 requires-python = ">= 3.11"
 license = {"file" = "LICENSE"}
 dependencies = [
@@ -16,7 +16,7 @@ dependencies = [
     "gitpython==3.2.1",
     "packaging==26.4",
     "python-dotenv==1.2.4",
-    "socketdev==3.6.4",
+    "socketdev==3.7.0",
     "beautifulsoup4==4.15.0",
     "markdown==3.11.4",
     "brotli==1.2.1; platform_python_implementation == 'CPython'",
@@ -53,7 +53,7 @@ test = [
 dev = [
     "ruff==0.17.6",
     "twine==7.0.0", # for building
-    "uv==0.13.10",  # for dependency management
+    "uv==0.13.13",  # for dependency management
     "pre-commit==4.7.0",
     "hatch==1.18.2"
 ]

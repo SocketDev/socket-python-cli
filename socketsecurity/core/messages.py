@@ -14,6 +14,13 @@ from socketsecurity.core.classes import Diff, Issue, Purl
 
 log = logging.getLogger("socketcli")
 
+# Public advisory pages for the IDs shown in PR/MR comments, keyed by the ID's
+# canonical shape. The GitLab security report links the same two sites.
+ADVISORY_LINK_BASES = (
+    (re.compile(r"^GHSA(-[0-9a-z]{4}){3}$", re.IGNORECASE), "https://github.com/advisories/"),
+    (re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE), "https://nvd.nist.gov/vuln/detail/"),
+)
+
 
 class Messages:
     @staticmethod
@@ -937,6 +944,25 @@ class Messages:
         return ""
 
     QUALIFIED_ALERT_MARKER_PREFIX = "package:"
+    # Rows an ignore comment can't remove. These markers leave out the package
+    # coordinate on purpose: a named ignore matches a row by its "<package>@<version>"
+    # marker, so it can't match these.
+    KEPT_ERROR_ALERT_MARKER = "kept-error"
+    LOWERED_WARN_ALERT_MARKER = "lowered-warn"
+    KEPT_WARN_ALERT_MARKER = "kept-warn"
+    KEPT_ALERT_MARKERS = (KEPT_ERROR_ALERT_MARKER, LOWERED_WARN_ALERT_MARKER, KEPT_WARN_ALERT_MARKER)
+
+    @staticmethod
+    def kept_alert_marker(alerts: list) -> str | None:
+        """The marker for a row an ignore comment can't remove, or None when it removes it."""
+        kept = {alert.kept_action_after_pull_request_ignore() for alert in alerts}
+        if not kept - {None}:
+            return None
+        if not any(alert.error for alert in alerts):
+            return Messages.KEPT_WARN_ALERT_MARKER
+        if "error" in kept:
+            return Messages.KEPT_ERROR_ALERT_MARKER
+        return Messages.LOWERED_WARN_ALERT_MARKER
 
     @staticmethod
     def alert_package_marker(alert: Issue, coordinate: str) -> str:
@@ -956,7 +982,12 @@ class Messages:
 
         package = f"{first_alert.package_name_with_namespace()}@{first_alert.pkg_version}"
         license_label = Messages.html_text(package)
-        license_marker = Messages.alert_package_marker(first_alert, package)
+        kept_marker = Messages.kept_alert_marker(alerts)
+        license_marker = kept_marker or Messages.alert_package_marker(first_alert, package)
+        show_ignore = show_ignore and kept_marker not in (
+            Messages.KEPT_ERROR_ALERT_MARKER,
+            Messages.KEPT_WARN_ALERT_MARKER,
+        )
 
         # Build license findings list
         license_findings = []
@@ -1022,8 +1053,12 @@ class Messages:
         manifest_url = Messages.get_manifest_file_url(diff, alert.manifests, config)
         package = f"{alert.package_name_with_namespace()}@{alert.pkg_version}"
         pkg_label = Messages.html_text(package)
-        pkg_marker = Messages.alert_package_marker(alert, package)
-        alert_title = Messages.alert_title_with_advisory(alert)
+        kept_marker = Messages.kept_alert_marker([alert])
+        pkg_marker = kept_marker or Messages.alert_package_marker(alert, package)
+        show_ignore = show_ignore and kept_marker not in (
+            Messages.KEPT_ERROR_ALERT_MARKER,
+            Messages.KEPT_WARN_ALERT_MARKER,
+        )
         ignore_html = (
             (
                 f"<p><em>Mark as acceptable risk:</em> To ignore this alert only in this pull request, reply with:<br/>"
@@ -1043,7 +1078,7 @@ class Messages:
   </td>
   <td>
     <details {details_open}>
-      <summary>{pkg_label} - {Messages.html_text(alert_title)}</summary>
+      <summary>{pkg_label} - {Messages.alert_title_html(alert)}</summary>
       <p><strong>Note:</strong> {Messages.html_text(alert.description)}</p>
       {patched_version_html}
       <p><strong>Source:</strong> <a href="{Messages.html_attr(manifest_url)}">Manifest File</a></p>
@@ -1062,17 +1097,77 @@ class Messages:
     """
 
     @staticmethod
+    def _advisory_id_pattern(ids) -> "re.Pattern[str]":
+        """Matches any of the IDs in full, so CVE-2021-2333 does not match inside CVE-2021-23337."""
+        alternatives = "|".join(re.escape(advisory) for advisory in sorted(ids, key=len, reverse=True))
+        return re.compile(rf"(?<![\w-])(?:{alternatives})(?![\w-])", re.IGNORECASE)
+
+    @staticmethod
+    def advisory_ids_for_title(alert: Issue) -> list:
+        """The alert's GHSA and CVE IDs, GHSA first, minus any its title already names."""
+        title = getattr(alert, "title", "") or ""
+        ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
+        return [advisory for advisory in ids if not Messages._advisory_id_pattern([advisory]).search(title)]
+
+    @staticmethod
     def alert_title_with_advisory(alert: Issue) -> str:
-        """The alert title, followed by its GHSA or CVE ID when it has one.
+        """The alert title, followed by its GHSA and CVE IDs when it has them.
 
         Every CVE of one severity shares a title ("Critical CVE"), so without the
         ID two advisories on the same package render as identical rows.
         """
         title = getattr(alert, "title", "") or ""
-        advisory = alert.advisory_id() if hasattr(alert, "advisory_id") else ""
-        if advisory and advisory not in title.upper():
-            return f"{title} ({advisory})"
+        ids = Messages.advisory_ids_for_title(alert)
+        if ids:
+            return f"{title} ({', '.join(ids)})"
         return title
+
+    @staticmethod
+    def _advisory_link_base(advisory: str) -> str | None:
+        for pattern, base_url in ADVISORY_LINK_BASES:
+            if pattern.match(advisory):
+                return base_url
+        return None
+
+    @staticmethod
+    def advisory_link_html(advisory: str, label_html: str | None = None) -> str:
+        """An advisory ID linked to its public advisory page.
+
+        Only IDs in the canonical GHSA or CVE shape are linked, so an unexpected
+        value renders as escaped text instead of an arbitrary URL path.
+        """
+        label = Messages.html_text(advisory) if label_html is None else label_html
+        base_url = Messages._advisory_link_base(advisory)
+        if base_url is None:
+            return label
+        return f'<a href="{Messages.html_attr(base_url + advisory)}">{label}</a>'
+
+    @staticmethod
+    def alert_title_html(alert: Issue) -> str:
+        """The PR/MR comment row title as HTML.
+
+        The title is escaped. The alert's GHSA and CVE IDs are linked in place where
+        the title names them in full, and the remaining IDs follow once, linked, in
+        parentheses. Only canonical GHSA and CVE IDs become links.
+        """
+        title_html = Messages.html_text(getattr(alert, "title", "") or "")
+        ids = alert.advisory_ids() if hasattr(alert, "advisory_ids") else []
+        remaining = Messages.advisory_ids_for_title(alert)
+        # Canonical IDs are letters, digits and hyphens, which escaping leaves alone.
+        in_title = {
+            advisory.upper(): advisory
+            for advisory in ids
+            if advisory not in remaining and Messages._advisory_link_base(advisory)
+        }
+        if in_title:
+            title_html = Messages._advisory_id_pattern(in_title.values()).sub(
+                lambda match: Messages.advisory_link_html(in_title[match.group(0).upper()], match.group(0)),
+                title_html,
+            )
+        if not remaining:
+            return title_html
+        links = ", ".join(Messages.advisory_link_html(advisory) for advisory in remaining)
+        return f"{title_html} ({links})"
 
     @staticmethod
     def security_comment_template(diff: Diff, config=None) -> str:
@@ -1123,6 +1218,11 @@ class Messages:
 {table_open}"""
             existing_footer = table_close + "<!-- end-socket-existing-alerts -->\n"
 
+        new_groups = Messages.comment_alert_groups(new_alerts)
+        new_groups.sort(key=lambda group: group[0].type == "licenseSpdxDisj")
+        existing_groups = Messages.comment_alert_groups(existing_alerts)
+        existing_groups.sort(key=lambda group: not any(alert.error for alert in group))
+
         # Reserve the full table structure and the largest possible omission notices
         # before adding rows, so a large new section cannot displace the footer.
         reserved = (
@@ -1130,8 +1230,8 @@ class Messages:
             new_footer,
             existing_header,
             existing_footer,
-            Messages.omitted_comment_alerts("new", len(new_alerts)),
-            Messages.omitted_comment_alerts("existing", len(existing_alerts)),
+            Messages.omitted_comment_alerts("new", len(new_alerts), new_groups),
+            Messages.omitted_comment_alerts("existing", len(existing_alerts), existing_groups),
         )
         budget = Messages.SECURITY_COMMENT_SIZE_BUDGET - sum(len(part.encode()) for part in reserved)
         report_link = f"\n[View full report]({view_report_url}?action=error%2Cwarn)\n" if view_report_url else ""
@@ -1141,23 +1241,19 @@ class Messages:
             report_link_size = 0
         budget -= report_link_size
 
-        new_groups = Messages.comment_alert_groups(new_alerts)
-        new_groups.sort(key=lambda group: group[0].type == "licenseSpdxDisj")
-        existing_groups = Messages.comment_alert_groups(existing_alerts)
-        existing_groups.sort(key=lambda group: not any(alert.error for alert in group))
-        new_rows, new_count = Messages.comment_alert_rows(new_groups, diff, config, budget)
-        existing_rows, existing_count = Messages.comment_alert_rows(
+        new_rows, new_count, new_omitted = Messages.comment_alert_rows(new_groups, diff, config, budget)
+        existing_rows, existing_count, existing_omitted = Messages.comment_alert_rows(
             existing_groups, diff, config, budget - len(new_rows.encode())
         )
         return Messages.normalize_comment_html(
             new_header
             + new_rows
             + new_footer
-            + Messages.omitted_comment_alerts("new", len(new_alerts) - new_count)
+            + Messages.omitted_comment_alerts("new", len(new_alerts) - new_count, new_omitted)
             + existing_header
             + existing_rows
             + existing_footer
-            + Messages.omitted_comment_alerts("existing", len(existing_alerts) - existing_count)
+            + Messages.omitted_comment_alerts("existing", len(existing_alerts) - existing_count, existing_omitted)
             + report_link
         )
 
@@ -1165,14 +1261,27 @@ class Messages:
     SECURITY_COMMENT_SIZE_BUDGET = 60000
     NEW_ALERTS_TRUNCATED_MARKER = "<!-- socket-new-alerts-truncated -->"
     EXISTING_ALERTS_TRUNCATED_MARKER = "<!-- socket-existing-alerts-truncated -->"
+    KEPT_ERROR_ALERTS_TRUNCATED_MARKER = "<!-- socket-kept-error-alerts-truncated -->"
+    LOWERED_WARN_ALERTS_TRUNCATED_MARKER = "<!-- socket-lowered-warn-alerts-truncated -->"
+    KEPT_WARN_ALERTS_TRUNCATED_MARKER = "<!-- socket-kept-warn-alerts-truncated -->"
 
     @staticmethod
-    def omitted_comment_alerts(section: str, count: int) -> str:
+    def omitted_comment_alerts(section: str, count: int, omitted_groups: list = ()) -> str:
         if not count:
             return ""
         marker = Messages.NEW_ALERTS_TRUNCATED_MARKER if section == "new" else Messages.EXISTING_ALERTS_TRUNCATED_MARKER
+        kept_markers = {Messages.kept_alert_marker(group) for group in omitted_groups}
+        truncated_kept = "".join(
+            f"{truncated}\n"
+            for kept, truncated in (
+                (Messages.KEPT_ERROR_ALERT_MARKER, Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER),
+                (Messages.LOWERED_WARN_ALERT_MARKER, Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER),
+                (Messages.KEPT_WARN_ALERT_MARKER, Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER),
+            )
+            if kept in kept_markers
+        )
         return (
-            f"\n{marker}\n\n{count} more {section} alert(s) are not shown here "
+            f"\n{marker}\n{truncated_kept}\n{count} more {section} alert(s) are not shown here "
             "to keep this comment within GitHub's size limit.\n"
         )
 
@@ -1225,25 +1334,25 @@ class Messages:
         return entries
 
     @staticmethod
-    def comment_alert_rows(groups: list, diff: Diff, config, budget: int) -> tuple[str, int]:
-        """Keep the row order when the size budget cuts a table short."""
+    def comment_alert_rows(groups: list, diff: Diff, config, budget: int) -> tuple[str, int, list]:
+        """Keep the row order when the size budget cuts a table short; also return the groups cut."""
         show_ignore = not (config and getattr(config, "disable_ignore", False))
         rows = []
         shown = 0
-        for group in groups:
+        for index, group in enumerate(groups):
             if budget <= 0:
-                break
+                return "".join(rows), shown, groups[index:]
             if group[0].type == "licenseSpdxDisj":
                 row = Messages.license_group_row(group, diff, config, show_ignore)
             else:
                 row = Messages.security_alert_row(group[0], diff, config, show_ignore)
             row_size = len(row.encode())
             if row_size > budget:
-                break
+                return "".join(rows), shown, groups[index:]
             rows.append(row)
             budget -= row_size
             shown += len(group)
-        return "".join(rows), shown
+        return "".join(rows), shown, []
 
     @staticmethod
     def get_severity_icon(severity: str) -> str:

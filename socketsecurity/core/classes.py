@@ -331,6 +331,9 @@ class Issue:  # noqa: PLW1641
     # introduced_by chain, but its manifest is still known.
     manifest_files: list
     direct: bool
+    # Set only when the API sent one, so an Issue without it compares and
+    # serializes as before.
+    action_after_pull_request_ignore: str
 
     def __init__(self, **kwargs):  # noqa: C901
         if kwargs:
@@ -386,6 +389,27 @@ class Issue:  # noqa: PLW1641
                 return value.strip().upper()
         return ""
 
+    def advisory_ids(self) -> list[str]:
+        """Return distinct advisory IDs for display, using the API spelling and GHSA first."""
+        props = getattr(self, "props", None) or {}
+        ids: list[str] = []
+        seen = set()
+        for prop_name in ADVISORY_ID_PROPS:
+            values = props.get(prop_name)
+            if isinstance(values, str):
+                values = [values]
+            elif not isinstance(values, (list, tuple)):
+                continue
+            for raw_value in values:
+                if not isinstance(raw_value, str) or not raw_value.strip():
+                    continue
+                value = raw_value.strip()
+                if value.upper() in seen:
+                    continue
+                seen.add(value.upper())
+                ids.append(value)
+        return ids
+
     def consolidation_key(self) -> tuple[str, str, str, str]:
         """Identity used to collapse repeat sightings of one finding into one alert.
 
@@ -402,6 +426,11 @@ class Issue:  # noqa: PLW1641
             getattr(self, "type", "") or "",
             self.advisory_id(),
         )
+
+    def kept_action_after_pull_request_ignore(self) -> str | None:
+        """The action an ignore comment leaves on this alert, or None when it removes it."""
+        action = getattr(self, "action_after_pull_request_ignore", None)
+        return action if action in ("error", "warn") else None
 
     def __str__(self):
         return json.dumps(self.__dict__)
