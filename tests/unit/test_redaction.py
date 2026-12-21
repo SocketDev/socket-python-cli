@@ -10,6 +10,7 @@ import logging
 
 import pytest
 
+from socketsecurity import socketcli
 from socketsecurity.config import CliConfig
 from socketsecurity.core.classes import Diff
 from socketsecurity.output import OutputHandler
@@ -81,7 +82,20 @@ def test_redact_url_strips_userinfo():
     assert "hunter2" not in redact_url("https://user:hunter2@example.com/x")
 
 
-@pytest.mark.parametrize("value", ["https://[broken/path", "https://example.com:bad-port/secret"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://[broken/path",
+        "https://example.com:bad-port/secret",
+        "hooks.slack.com/services/secret",
+        "//hooks.slack.com/services/secret",
+        "https:/services/secret",
+        "/services/secret",
+        "not-a-url",
+        [WEBHOOK],
+        {"url": WEBHOOK},
+    ],
+)
 def test_malformed_urls_are_masked(value):
     assert redact_url(value) == REDACTED
     assert redact_mapping({"webhook_url": value})["webhook_url"] == REDACTED
@@ -91,8 +105,8 @@ def test_ipv6_url_keeps_a_valid_host():
     assert redact_url("https://[::1]:8443/secret") == "https://[::1]:8443/***redacted***"
 
 
-@pytest.mark.parametrize("value", ["Not configured", "", None, "not-a-url"])
-def test_non_urls_pass_through_so_placeholders_stay_readable(value):
+@pytest.mark.parametrize("value", ["Not configured", "", None])
+def test_unset_urls_and_known_placeholder_stay_readable(value):
     assert redact_url(value) == value
 
 
@@ -164,6 +178,26 @@ def test_the_config_debug_line_does_not_emit_the_token(caplog):
         log.debug(f"config: {config.to_redacted_dict()}")
     assert TOKEN not in caplog.text
     assert REDACTED in caplog.text
+
+
+@pytest.mark.parametrize("enable_debug", [False, True])
+def test_main_config_logging_honors_debug_flag_and_masks_credentials(monkeypatch, mocker, caplog, enable_debug):
+    args = ["--api-token", TOKEN, "--ignore-authorization", "strict"]
+    if enable_debug:
+        args.append("--enable-debug")
+    config = CliConfig.from_args(args)
+    mocker.patch.object(socketcli, "build_socket_sdk", side_effect=RuntimeError("stop before SDK setup"))
+    with caplog.at_level(logging.DEBUG):
+        monkeypatch.setattr(socketcli.log, "level", logging.INFO)
+        monkeypatch.setattr(logging.getLogger("socketdev"), "level", logging.INFO)
+        with pytest.raises(RuntimeError, match="stop before SDK setup"):
+            socketcli.main_code(config)
+    config_lines = [message for message in caplog.messages if message.startswith("config: ")]
+    assert len(config_lines) == int(enable_debug)
+    if enable_debug:
+        assert "'ignore_authorization': 'strict'" in config_lines[0]
+        assert REDACTED in config_lines[0]
+    assert TOKEN not in caplog.text
 
 
 @pytest.mark.parametrize(

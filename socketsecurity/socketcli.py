@@ -321,6 +321,9 @@ def _exit_for_infrastructure_error(message: str, include_traceback: bool, config
 
 def main_code(config: CliConfig | None = None):  # noqa: C901
     config = config if config is not None else CliConfig.from_args()
+    if config.enable_debug:
+        set_debug_mode(True)
+        log.debug("Debug logging enabled")
     specified_files = parse_files(config.files)
     files_explicitly_specified = bool(specified_files)
     log.info(f"Starting Socket Security CLI version {config.version}")
@@ -350,10 +353,6 @@ def main_code(config: CliConfig | None = None):  # noqa: C901
 
     output_handler = OutputHandler(config, sdk)
     log.debug("sdk loaded")
-
-    if config.enable_debug:
-        set_debug_mode(True)
-        log.debug("Debug logging enabled")
 
     # Initialize Socket core components
     socket_config = SocketConfig(

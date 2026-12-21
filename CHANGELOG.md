@@ -5,10 +5,10 @@
 ### Fixed
 
 - Configuration debug output masks credential fields and integration URL paths,
-  including nested plugin settings and Slack webhook lists. Slack configuration
-  environment contents are reported only as set or unset.
+  including malformed URLs, nested plugin settings, and Slack webhook lists.
+  Slack configuration environment contents are reported only as set or unset.
 - The ignore-command authorization policy remains visible in configuration
-  debug output so comment-handling decisions can be diagnosed.
+  debug output with `--enable-debug` so comment-handling decisions can be diagnosed.
 - Alert timestamps retain their leading and trailing characters when the
   optional timezone suffix is removed.
 - Slack, Teams, Jira, webhook, and GitLab commit-status requests use a 30-second

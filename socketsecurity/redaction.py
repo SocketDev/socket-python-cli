@@ -36,10 +36,14 @@ def redact_url(value: Any) -> Any:
     preserves what a debug line is for -- seeing which endpoint is configured --
     without writing the rest.
 
-    Values that are not absolute URLs are returned unchanged, so placeholders
-    such as "Not configured" stay readable.
+    Unset values and the "Not configured" placeholder stay readable.
+    Malformed URLs and unexpected values are masked in full.
     """
-    if not isinstance(value, str) or not value:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return REDACTED
+    if value in ("", "Not configured"):
         return value
     try:
         parts = urlsplit(value)
@@ -48,7 +52,7 @@ def redact_url(value: Any) -> Any:
     except ValueError:
         return REDACTED
     if not parts.scheme or not host:
-        return value
+        return REDACTED
     if ":" in host:
         host = f"[{host}]"
     if port:
