@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.16.12
+
+### Fixed
+
+- Skip manifest links that lead out of the project. Links inside still work.
+- Leave existing `.socket.facts.json.br` files and links alone.
+- Build the dependency overview in memory. No temp file is needed.
+
 ## 2.16.11
 
 ### Changed

@@ -1,14 +1,28 @@
 import logging
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from socketsecurity.core import Core
+from socketsecurity.core import Core, is_path_outside_base
 from socketsecurity.core.socket_config import SocketConfig, default_exclude_dirs
 from socketsecurity.core.utils import socket_globs
+
+
+@pytest.mark.parametrize(
+    ("base", "candidate", "outside"),
+    [
+        (PurePosixPath("/project"), PurePosixPath("/project"), False),
+        (PurePosixPath("/project"), PurePosixPath("/project-sibling/file.json"), True),
+        (PureWindowsPath("C:/project"), PureWindowsPath(r"C:\project/sub\file.json"), False),
+        (PureWindowsPath(r"C:\project"), PureWindowsPath(r"C:/project-sibling\file.json"), True),
+        (PureWindowsPath("C:/project"), PureWindowsPath("D:/project/file.json"), True),
+    ],
+)
+def test_is_path_outside_base(base, candidate, outside):
+    assert is_path_outside_base(candidate, base) is outside
 
 
 def _make_core(*, patterns=socket_globs, excluded_dirs=None, exclude_paths=None):
@@ -303,6 +317,45 @@ def test_explicit_discovery_results_prevent_a_second_walk(tmp_path):
     assert diff.id == "scan-123"
 
 
+def test_find_files_skips_manifest_links_that_leave_the_scan_root(tmp_path):
+    project = tmp_path / "project"
+    (project / "real").mkdir(parents=True)
+    secret = tmp_path / "outside.npmrc"
+    secret.write_text("token\n", encoding="utf-8")
+    (project / "real" / "package.json").write_text("{}", encoding="utf-8")
+    (project / "package.json").symlink_to(secret)
+    (project / "linked").symlink_to(project / "real")
+    (project / "requirements.txt").symlink_to(project / "real" / "package.json")
+
+    results = _make_core().find_files(str(project))
+
+    assert _relative_results(project, results) == {"real/package.json", "requirements.txt"}
+
+
+def test_explicit_files_drop_links_that_leave_the_scan_root(tmp_path):
+    secret = tmp_path / "outside.txt"
+    secret.write_text("token\n", encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    linked = project / "package.json"
+    linked.symlink_to(secret)
+    lock = project / "package-lock.json"
+    lock.write_text("{}", encoding="utf-8")
+    core = _make_core()
+    core.config.org_slug = "example"
+    core.cli_config = None
+    core.create_full_scan = MagicMock(return_value=SimpleNamespace(id="scan-123"))
+    params = MagicMock()
+
+    core.create_full_scan_with_report_url(
+        [str(project)],
+        params,
+        explicit_files=[linked.as_posix(), lock.as_posix()],
+    )
+
+    core.create_full_scan.assert_called_once_with([lock.as_posix()], params, base_paths=None)
+
+
 def test_core_initialization_logs_organization_timing(caplog):
     sdk = MagicMock()
     sdk.org.get.return_value = {
@@ -340,3 +393,84 @@ def test_discovery_does_not_build_a_repository_sized_index(tmp_path):
     assert _relative_results(tmp_path, found) == {"package.json"}
     # 20k files in one directory; a repo-sized index would be far larger than this.
     assert peak_bytes < 8_000_000, f"peak allocation was {peak_bytes / 1e6:.1f} MB"
+
+
+def test_explicit_files_check_every_scan_root_and_keep_external_inputs(tmp_path):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    external = tmp_path / "generated.json"
+    external.write_text("{}", encoding="utf-8")
+    linked = second / "package.json"
+    linked.symlink_to(external)
+    core = _make_core()
+    core.config.org_slug = "example"
+    core.cli_config = None
+    core.create_full_scan = MagicMock(return_value=SimpleNamespace(id="scan-123"))
+    params = MagicMock()
+
+    core.create_full_scan_with_report_url(
+        [str(first), str(second)],
+        params,
+        explicit_files=[linked.as_posix(), external.as_posix()],
+    )
+
+    core.create_full_scan.assert_called_once_with([external.as_posix()], params, base_paths=None)
+
+
+def test_discovery_uses_the_project_root_for_subpaths(tmp_path):
+    root = tmp_path / "project"
+    subpath = root / "nested"
+    subpath.mkdir(parents=True)
+    internal = root / "real.json"
+    internal.write_text("{}", encoding="utf-8")
+    (subpath / "package.json").symlink_to(internal)
+    outside = tmp_path / "outside"
+    _write_files(outside, ["package.json"])
+    (root / "other").symlink_to(outside, target_is_directory=True)
+    core = _make_core()
+    core.cli_config.target_path = str(root)
+
+    assert core.find_files(str(subpath)) == [(subpath / "package.json").as_posix()]
+    assert core.find_files(str(root / "other")) == []
+
+
+def test_explicit_files_check_roots_outside_the_upload_base(tmp_path):
+    base = tmp_path / "base"
+    other = tmp_path / "second"
+    base.mkdir()
+    other.mkdir()
+    external = tmp_path / "generated.json"
+    external.write_text("{}", encoding="utf-8")
+    link = other / "package.json"
+    link.symlink_to(external)
+
+    assert _make_core()._scan_files([str(base), str(other)], [str(base)], [str(link), str(external)]) == [str(external)]
+
+
+def test_explicit_files_keep_internal_links_when_using_a_subpath(tmp_path):
+    base = tmp_path / "base"
+    sub = base / "sub"
+    sub.mkdir(parents=True)
+    internal = base / "real.json"
+    internal.write_text("{}", encoding="utf-8")
+    link = sub / "package.json"
+    link.symlink_to(internal)
+
+    assert _make_core()._scan_files([str(sub)], [str(base)], [str(link)]) == [str(link)]
+
+
+def test_explicit_files_check_links_through_a_project_alias(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    external = tmp_path / "generated.json"
+    external.write_text("{}", encoding="utf-8")
+    (root / "package.json").symlink_to(external)
+    (root / "linked").symlink_to(tmp_path, target_is_directory=True)
+    core = _make_core()
+
+    for base, view in ((alias, root), (root, alias)):
+        files = [str(view / "package.json"), str(view / "linked" / "generated.json"), str(external)]
+        assert core._scan_files([str(base)], [str(base)], files) == [str(external)]
