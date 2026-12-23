@@ -34,7 +34,7 @@ async function populateDirAtomically(targetDir, populate) {
 async function writeFileAtomically(path, data) {
   const tmpPath = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(tmpPath, data);
+    await (typeof data === "function" ? data(tmpPath) : writeFile(tmpPath, data));
     await rename(tmpPath, path);
   } finally {
     await rm(tmpPath, { force: true }).catch(() => {

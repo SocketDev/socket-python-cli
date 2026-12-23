@@ -1,9 +1,9 @@
 # Node.js from the official Alpine image instead of Alpine's nodejs package, which
 # lags Node's security releases. Match the major version to what reachability needs
-# and the Alpine release to the python:3-alpine base below.
+# and the Alpine release to the python base below.
 FROM node:24-alpine3.24 AS node
 
-FROM python:3-alpine
+FROM python:3-alpine3.24
 LABEL org.opencontainers.image.authors="socket.dev"
 
 # Build-time only. Keeps pip's cache out of the layers, and lets the CLI install

@@ -355,7 +355,7 @@ docs.socket.dev use `SOCKET_SECURITY_API_KEY`. Either works. If both are set,
 | Parameter                        | Required | Default | Description                                                                                                                |
 |:---------------------------------|:---------|:--------|:---------------------------------------------------------------------------------------------------------------------------|
 | `--reach`                          | False    | False   | Enable reachability analysis to identify which vulnerable functions are actually called by your code. Creates a full application reachability scan (`scan_type=socket_tier1`). |
-| `--reach-version`                  | False    | 15.15.13 | Version of the Coana CLI to use. Defaults to the pinned version that ships with this CLI release, so the engine only changes when you upgrade the Socket CLI. Pass `latest` to always use the newest published version (opt-in auto-update), or an explicit version (e.g. `1.2.3`) to pin it. |
+| `--reach-version`                  | False    | 15.16.7 | Version of the Coana CLI to use. Defaults to the pinned version that ships with this CLI release, so the engine only changes when you upgrade the Socket CLI. Pass `latest` to always use the newest published version (opt-in auto-update), or an explicit version (e.g. `1.2.3`) to pin it. |
 | `--reach-analysis-timeout`         | False    | 10m     | Timeout for each reachability analysis run, e.g. `90s`, `10m` or `1h`. Omitted by default, so coana applies its own default (`10m`). Alias: `--reach-timeout` |
 | `--reach-analysis-memory-limit`    | False    | 8GB     | Memory limit for each reachability analysis run, e.g. `512MB` or `8GB`. Omitted by default, so coana applies its own default (`8GB`). Alias: `--reach-memory-limit` |
 | `--reach-concurrency`              | False    | 1       | Control parallel analysis execution (must be >= 1). Omitted by default, so coana applies its own default.                  |
@@ -771,6 +771,9 @@ only from a commenter with write access to the repository. A command from anyone
 else is skipped, logged with the author's name, and the alerts it named stay
 reported. `--disable-ignore` turns the feature off entirely.
 
+On an organization that uses the new Socket Policies, the policy decides what an
+honored command removes. See [Alert Ignoring via PR/MR Comments](#alert-ignoring-via-prmr-comments).
+
 | Provider | How access is determined | If it cannot be determined |
 |:---------|:-------------------------|:---------------------------|
 | GitHub | Effective repository permission, read once per commenter per run. Write, maintain, or admin access is honored. | The command is honored and a warning is logged. |
@@ -951,6 +954,15 @@ In SCM diff mode (`--scm github` or `--scm gitlab`), an authorized
 reports, including the GitLab report. With `--strict-blocking`, it also removes
 matching existing alerts from blocking checks and reports. Without strict blocking,
 the GitLab report still includes existing findings.
+
+On an organization that uses the new Socket Policies, the command removes only the
+alerts the organization's policy lets an ignore pass. An alert the policy keeps at
+Block still fails the run and stays in the reports. One the policy lowers to Warn
+is reported as Warn, and one it lowers to Monitor drops out of the reports like
+any Monitor alert. When an ignore would leave an alert unchanged, its row in the
+pull or merge request comment shows no ignore command. For what a
+comment-triggered GitLab run does with the commit status, see the
+[CI/CD guide](ci-cd.md#gitlab-ci).
 
 `--disable-ignore` disables these commands. See [Who can ignore an alert](#who-can-ignore-an-alert)
 for authorization rules. To suppress a finding across future PRs, update its policy

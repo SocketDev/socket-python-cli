@@ -46,6 +46,7 @@ jobs:
       fixture_pypi_changed: ${{ steps.diff.outputs.fixture_pypi_changed }}
       dockerfile_changed: ${{ steps.diff.outputs.dockerfile_changed }}
       workflow_or_action_changed: ${{ steps.diff.outputs.workflow_or_action_changed }}
+      sfw_setup_changed: ${{ steps.diff.outputs.sfw_setup_changed }}
       sfw_mode: ${{ steps.mode.outputs.sfw_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,6 +84,10 @@ jobs:
             echo "fixture_pypi_changed=$(has_file '^tests/e2e/fixtures/simple-pypi/')"
             echo "dockerfile_changed=$(has_file '^(Dockerfile|scripts/docker-entrypoint\.sh)$')"
             echo "workflow_or_action_changed=$(has_file '^\.github/workflows/|^\.github/actions/|^\.github/dependabot\.yml$')"
+            # Changes to the firewall setup itself run every sfw smoke job, so an
+            # action bump is tested on its own PR rather than on the next
+            # dependency PR.
+            echo "sfw_setup_changed=$(has_file '^\.github/actions/setup-sfw/|^\.github/workflows/dependency-review\.yml$')"
           } >> "$GITHUB_OUTPUT"
 
       - name: Determine Socket Firewall mode
@@ -130,7 +135,8 @@ jobs:
   python-sfw-smoke-free:
     needs: inspect
     if: |
-      needs.inspect.outputs.python_deps_changed == 'true' &&
+      (needs.inspect.outputs.python_deps_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-free'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -220,7 +226,8 @@ jobs:
   python-sfw-smoke-enterprise:
     needs: inspect
     if: |
-      needs.inspect.outputs.python_deps_changed == 'true' &&
+      (needs.inspect.outputs.python_deps_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-enterprise'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -312,7 +319,8 @@ jobs:
   fixture-npm-sfw-smoke-free:
     needs: inspect
     if: |
-      needs.inspect.outputs.fixture_npm_changed == 'true' &&
+      (needs.inspect.outputs.fixture_npm_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-free'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -372,7 +380,8 @@ jobs:
   fixture-npm-sfw-smoke-enterprise:
     needs: inspect
     if: |
-      needs.inspect.outputs.fixture_npm_changed == 'true' &&
+      (needs.inspect.outputs.fixture_npm_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-enterprise'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -434,7 +443,8 @@ jobs:
   fixture-pypi-sfw-smoke-free:
     needs: inspect
     if: |
-      needs.inspect.outputs.fixture_pypi_changed == 'true' &&
+      (needs.inspect.outputs.fixture_pypi_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-free'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -497,7 +507,8 @@ jobs:
   fixture-pypi-sfw-smoke-enterprise:
     needs: inspect
     if: |
-      needs.inspect.outputs.fixture_pypi_changed == 'true' &&
+      (needs.inspect.outputs.fixture_pypi_changed == 'true' ||
+        needs.inspect.outputs.sfw_setup_changed == 'true') &&
       needs.inspect.outputs.sfw_mode == 'firewall-enterprise'
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -6,17 +6,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "socketsecurity"
-version = "2.16.2"
+version = "2.16.11"
 requires-python = ">= 3.11"
 license = {"file" = "LICENSE"}
 dependencies = [
     "requests==2.34.2",
-    "mdutils==1.8.1",
+    "mdutils==1.9.0",
     "prettytable==3.19.0",
     "gitpython==3.2.1",
     "packaging==26.4",
     "python-dotenv==1.2.4",
-    "socketdev==3.6.5",
+    "socketdev==3.8.0",
     "beautifulsoup4==4.15.0",
     "markdown==3.11.4",
     "brotli==1.2.1; platform_python_implementation == 'CPython'",
@@ -51,11 +51,9 @@ test = [
     "pytest-watch==4.2.0"
 ]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "twine==7.0.0", # for building
-    "uv==0.13.10",  # for dependency management
-    "pre-commit==4.7.0",
-    "hatch==1.18.2"
+    "uv==0.13.15",  # for dependency management
 ]
 
 [project.scripts]
@@ -167,8 +165,3 @@ docstring-code-line-length = "dynamic"
 
 [tool.hatch.build.targets.wheel]
 include = ["socketsecurity", "LICENSE"]
-
-[dependency-groups]
-dev = [
-    "pre-commit>=4.3.0",
-]
