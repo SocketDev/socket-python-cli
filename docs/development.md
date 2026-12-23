@@ -89,9 +89,20 @@ GitLab:
 python -m venv .venv
 source .venv/bin/activate
 uv sync
-uv add --dev pre-commit
-pre-commit install
 ```
+
+## Version-sync hook
+
+Install the version-sync and Ruff hooks with:
+
+```bash
+make hooks
+```
+
+Git hooks are shared by all worktrees of a clone. This command installs
+pre-commit in uv's persistent tool environment, outside the project `.venv`,
+and skips worktrees without `.pre-commit-config.yaml`. Re-running it refreshes
+the shared hook's interpreter path.
 
 ## Related docs
 

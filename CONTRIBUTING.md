@@ -17,12 +17,15 @@ Install the git hooks once per clone:
 make hooks
 ```
 
+See the [development guide](docs/development.md#version-sync-hook) for hook
+installation and shared-worktree behavior.
+
 Before opening a pull request, run:
 
 ```bash
 make lint
 make test
-uv run hatch build
+uv build
 uv run python -m twine check dist/*
 ```
 
@@ -90,8 +93,8 @@ image.
 
 ## Build tooling and release notes
 
-Keep the Hatch and Hatchling pins in `.github/actions/setup-hatch/action.yml`
-aligned with the `dev` extra and build backend in `pyproject.toml`.
+Keep the Hatchling pin in `.github/actions/setup-hatch/action.yml` aligned
+with the build backend in `pyproject.toml`.
 
 The `Version Check` workflow enforces release-version checks for changes to
 `socketsecurity/`, `pyproject.toml`, or `uv.lock`. A pull request can share
@@ -119,9 +122,9 @@ needs testing:
   updates a pull request comment with the image tag.
 
 Both label-triggered and manually dispatched previews are limited to open pull
-requests whose branches belong to this repository. Each label is handled as a
-separate event, so applying both labels starts two workflow runs. Use manual
-dispatch instead when both artifacts should be published in a single run.
+requests whose branches belong to this repository. Each label starts a separate
+run. Preview runs for the same pull request wait in a queue so both labels can
+publish when a preview is already running.
 
 The workflow reacts when a label is added; pushing another commit while the
 label remains on the pull request does not publish a new preview. To publish the

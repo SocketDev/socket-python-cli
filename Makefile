@@ -59,7 +59,8 @@ test:
 
 # Installs the git pre-commit hooks (ruff + version sync).
 hooks:
-	uv run --locked --extra dev pre-commit install
+	uv tool install pre-commit
+	"$$(uv tool dir --bin)/pre-commit" install --allow-missing-config
 
 # Run the same Ruff checks as the Lint workflow.
 lint:

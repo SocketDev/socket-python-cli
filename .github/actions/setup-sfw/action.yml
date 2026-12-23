@@ -36,6 +36,9 @@ runs:
       with:
         node-version: "20"
 
+    # Install every package manager before socketdev/action runs. The action
+    # shims the package managers already on PATH at setup time, and its
+    # end-of-job check fails if one later resolves outside the shim directory.
     - if: ${{ inputs.uv == 'true' }}
       name: Install uv
       shell: bash

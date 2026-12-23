@@ -1,12 +1,14 @@
 # Changelog
 
-## 2.16.11
+## 2.16.12
 
 ### Fixed
 
-- Configuration debug output masks credential fields and integration URL paths,
-  including malformed URLs, nested plugin settings, and Slack webhook lists.
-  Slack configuration environment contents are reported only as set or unset.
+- Startup configuration debug output lists only approved operational settings,
+  omitting credentials, committer details, commit messages, local paths, and
+  plugin configuration. Integration logging masks URL paths, including malformed
+  URLs and Slack webhook lists; Slack environment contents are reported only as
+  set or unset.
 - The ignore-command authorization policy remains visible in configuration
   debug output with `--enable-debug` so comment-handling decisions can be diagnosed.
 - Alert timestamps retain their leading and trailing characters when the
@@ -19,6 +21,15 @@
 - Duplicate SBOM package diagnostics use debug logging, keeping stdout available
   for machine-readable reports.
 - Configuration warnings and errors use the CLI's configured logger.
+
+## 2.16.11
+
+### Changed: bump pinned Coana CLI to 15.16.7
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.6` to
+  `15.16.7`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
 
 ## 2.16.10
 

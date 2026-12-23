@@ -327,7 +327,7 @@ def main_code(config: CliConfig | None = None):  # noqa: C901
     specified_files = parse_files(config.files)
     files_explicitly_specified = bool(specified_files)
     log.info(f"Starting Socket Security CLI version {config.version}")
-    log.debug(f"config: {config.to_redacted_dict()}")
+    log.debug(f"config: {config.to_debug_dict()}")
 
     # Warn if strict-blocking is used with disable-blocking
     if config.strict_blocking and config.disable_blocking:

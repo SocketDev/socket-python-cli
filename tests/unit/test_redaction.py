@@ -139,18 +139,18 @@ def test_config_to_dict_is_still_a_faithful_serializer():
     assert config.to_dict()["api_token"] == TOKEN
 
 
-def test_config_to_redacted_dict_masks_the_api_token():
+def test_config_to_debug_dict_masks_the_api_token():
     config = CliConfig.from_args(["--api-token", TOKEN, "--repo", "widgets"])
-    assert config.to_redacted_dict()["api_token"] == REDACTED
-    assert TOKEN not in str(config.to_redacted_dict())
+    assert "api_token" not in config.to_debug_dict()
+    assert TOKEN not in str(config.to_debug_dict())
 
 
 @pytest.mark.parametrize("policy", ["enforce", "strict", "off"])
 def test_ignore_authorization_policy_remains_visible_in_config_debug_output(policy):
     config = CliConfig.from_args(["--api-token", TOKEN, "--repo", "widgets", "--ignore-authorization", policy])
-    view = config.to_redacted_dict()
+    view = config.to_debug_dict()
     assert view["ignore_authorization"] == policy
-    assert view["api_token"] == REDACTED
+    assert "api_token" not in view
     assert redact_mapping({"authorization": f"Bearer {TOKEN}"})["authorization"] == REDACTED
 
 
@@ -165,7 +165,7 @@ def test_every_credential_field_on_cliconfig_is_redacted():
             sentinels[field.name] = sentinel
 
     assert sentinels, "expected CliConfig to declare at least one credential field"
-    rendered = str(config.to_redacted_dict())
+    rendered = str(config.to_debug_dict())
     for name, sentinel in sentinels.items():
         assert sentinel not in rendered, f"{name} leaked into the redacted config"
 
@@ -175,9 +175,9 @@ def test_the_config_debug_line_does_not_emit_the_token(caplog):
     config = CliConfig.from_args(["--api-token", TOKEN, "--repo", "widgets"])
     log = logging.getLogger("socketcli")
     with caplog.at_level(logging.DEBUG, logger="socketcli"):
-        log.debug(f"config: {config.to_redacted_dict()}")
+        log.debug(f"config: {config.to_debug_dict()}")
     assert TOKEN not in caplog.text
-    assert REDACTED in caplog.text
+    assert "api_token" not in caplog.text
 
 
 @pytest.mark.parametrize("enable_debug", [False, True])
@@ -186,6 +186,10 @@ def test_main_config_logging_honors_debug_flag_and_masks_credentials(monkeypatch
     if enable_debug:
         args.append("--enable-debug")
     config = CliConfig.from_args(args)
+    config.committers = ["PRIVATE_COMMITTER@example.test"]
+    config.commit_message = "PRIVATE_COMMIT_MESSAGE"
+    config.target_path = "/PRIVATE_LOCAL_PATH"
+    config.repo = "PRIVATE_REPOSITORY"
     mocker.patch.object(socketcli, "build_socket_sdk", side_effect=RuntimeError("stop before SDK setup"))
     with caplog.at_level(logging.DEBUG):
         monkeypatch.setattr(socketcli.log, "level", logging.INFO)
@@ -196,8 +200,9 @@ def test_main_config_logging_honors_debug_flag_and_masks_credentials(monkeypatch
     assert len(config_lines) == int(enable_debug)
     if enable_debug:
         assert "'ignore_authorization': 'strict'" in config_lines[0]
-        assert REDACTED in config_lines[0]
+        assert "api_token" not in config_lines[0]
     assert TOKEN not in caplog.text
+    assert "PRIVATE_" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -224,3 +229,41 @@ def test_slack_debug_output_masks_environment_config_and_webhook(monkeypatch, mo
     assert "SOCKET_SLACK_CONFIG_JSON environment variable: Set" in caplog.text
     assert f"Slack Webhook URL: {expected_url}" in caplog.text
     assert config.slack_plugin.config["url"] == urls
+
+
+@dataclasses.dataclass
+class ExtendedCliConfig(CliConfig):
+    future_setting: str = "SENSITIVE_FUTURE_SETTING"
+
+
+def test_startup_debug_view_omits_repository_metadata_paths_and_future_settings():
+    config = ExtendedCliConfig(
+        api_token=TOKEN,
+        repo="PRIVATE_REPOSITORY",
+        committers=["PERSONAL_EMAIL@example.test"],
+        commit_message="PRIVATE_COMMIT_MESSAGE",
+        target_path="/PRIVATE_LOCAL_PATH",
+        files=["PRIVATE_MANIFEST_PATH"],
+        config_file="PRIVATE_CONFIG_PATH",
+    )
+    config.slack_plugin.config = {"custom_setting": "PRIVATE_PLUGIN_SETTING"}
+    config.workspace_name = "PRIVATE_WORKSPACE"
+    view = config.to_debug_dict()
+    assert view["enable_debug"] is False
+    assert view["ignore_authorization"] == "enforce"
+    assert view["exit_code_on_api_error"] == 3
+    rendered = str(view)
+    for value in (
+        TOKEN,
+        "PRIVATE_REPOSITORY",
+        "PERSONAL_EMAIL",
+        "PRIVATE_COMMIT_MESSAGE",
+        "PRIVATE_LOCAL_PATH",
+        "PRIVATE_MANIFEST_PATH",
+        "PRIVATE_CONFIG_PATH",
+        "PRIVATE_PLUGIN_SETTING",
+        "PRIVATE_WORKSPACE",
+        "SENSITIVE_FUTURE_SETTING",
+    ):
+        assert value not in rendered
+    assert config.to_dict()["commit_message"] == "PRIVATE_COMMIT_MESSAGE"

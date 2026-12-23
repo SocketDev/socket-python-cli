@@ -11,7 +11,6 @@ from socketdev import INTEGRATION_TYPES, IntegrationType
 
 from socketsecurity import __version__
 from socketsecurity.exit_codes import EXIT_USAGE
-from socketsecurity.redaction import redact_mapping
 
 log = logging.getLogger("socketcli")
 
@@ -557,9 +556,29 @@ class CliConfig:
     def to_dict(self) -> dict:
         return asdict(self)
 
-    def to_redacted_dict(self) -> dict:
-        """Return the configuration with credential fields masked for logging."""
-        return redact_mapping(asdict(self))
+    def to_debug_dict(self) -> dict:
+        """Return only operational settings approved for startup diagnostics."""
+        fields = (
+            "version",
+            "enable_debug",
+            "allow_unverified",
+            "enable_json",
+            "enable_sarif",
+            "enable_gitlab_security",
+            "disable_overview",
+            "disable_security_issue",
+            "disable_blocking",
+            "disable_ignore",
+            "ignore_authorization",
+            "strict_blocking",
+            "enable_diff",
+            "generate_license",
+            "upload_logs",
+            "reach",
+            "timeout",
+            "exit_code_on_api_error",
+        )
+        return {name: getattr(self, name) for name in fields}
 
 
 def create_argument_parser() -> argparse.ArgumentParser:
