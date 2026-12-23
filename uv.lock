@@ -908,21 +908,21 @@ wheels = [
 
 [[package]]
 name = "socketdev"
-version = "3.7.0"
+version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/21/0b/0f43113559407e653ad600d1ab40e9ffb5f3a795d0f6df41e9e66b7ca909/socketdev-3.7.0.tar.gz", hash = "sha256:e57d40c0f4efd670b621c30f0368b6bc4ded5d067d4a8427bcef0b03e8c77f14", size = 195425, upload-time = "2026-12-15T20:55:56.012Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/53/7d2ddc28662cf3b4241393444810c461156a03b117b0a66b8e62509b4eff/socketdev-3.8.0.tar.gz", hash = "sha256:a77365f9ef3be0c76ab854b39b3f6aef24bc0b97833b17bbf3c524ed368b78ee", size = 208850, upload-time = "2026-12-23T07:51:57.669Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/56/29/843b1382b39d5b59b5e039928868e34b71cd370c79a20dfec5e4dcef1da8/socketdev-3.7.0-py3-none-any.whl", hash = "sha256:0ef408124108dbbb0b40632ef8b02b534401e652c2415e70573696160201d1b8", size = 80039, upload-time = "2026-12-15T20:55:54.798Z" },
+    { url = "https://files.pythonhosted.org/packages/85/36/5e10b1abe1acf37a1e7161e4a0ea79be9e1f9ecd140290bb907dcdbba9e5/socketdev-3.8.0-py3-none-any.whl", hash = "sha256:d93eb11f922099f1d470a4307a5668a963536ebd0400f2d1901d571f823972fc", size = 79365, upload-time = "2026-12-23T07:51:56.494Z" },
 ]
 
 [[package]]
 name = "socketsecurity"
-version = "2.16.12"
+version = "2.16.11"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -972,7 +972,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = "==1.2.4" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.7" },
-    { name = "socketdev", specifier = "==3.7.0" },
+    { name = "socketdev", specifier = "==3.8.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = "==7.0.0" },
     { name = "uv", marker = "extra == 'dev'", specifier = "==0.13.15" },
 ]

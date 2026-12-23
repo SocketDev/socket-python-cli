@@ -38,6 +38,7 @@ def version_repo(tmp_path, monkeypatch, version_check):
         changed_path="socketsecurity/scan.py",
         quote='"',
         tag=False,
+        main_tag=False,
     ):
         git("init", "-b", "main")
         git("config", "user.name", "Version check test")
@@ -62,6 +63,8 @@ def version_repo(tmp_path, monkeypatch, version_check):
         git("commit", "-m", "Update pull request files")
         if tag:
             git("tag", f"v{pr_version}")
+        if main_tag:
+            git("tag", f"v{main_version}")
         return version_check.main
 
     return prepare
@@ -115,10 +118,28 @@ def test_existing_release_tag_respects_package_change_exemption(version_repo, ca
     assert "Tag v2.12.1 already exists" in capsys.readouterr().out
 
 
-def test_packaged_version_cannot_move_backwards(version_repo, capsys):
+def test_unpublished_main_bumps_can_be_consolidated(version_repo, capsys):
     check = version_repo(main_version="2.12.2", pr_version="2.12.1")
+    assert check() == 0
+    assert "Consolidating unpublished versions into 2.12.1" in capsys.readouterr().out
+
+
+def test_consolidation_cannot_reuse_a_published_version(version_repo, capsys):
+    check = version_repo(main_version="2.12.2", pr_version="2.12.0")
     assert check() == 1
-    assert "Version moves backwards" in capsys.readouterr().out
+    assert "already published on PyPI" in capsys.readouterr().out
+
+
+def test_consolidation_cannot_reuse_a_tagged_version(version_repo, capsys):
+    check = version_repo(main_version="2.12.2", pr_version="2.12.1", tag=True)
+    assert check() == 1
+    assert "Tag v2.12.1 already exists" in capsys.readouterr().out
+
+
+def test_packaged_version_cannot_precede_mains_tagged_release(version_repo, capsys):
+    check = version_repo(main_version="2.12.2", pr_version="2.12.1", main_tag=True)
+    assert check() == 1
+    assert "Version moves backwards from main's tagged release" in capsys.readouterr().out
 
 
 def test_latest_pypi_version_ignores_prereleases_and_dev_releases(version_check, monkeypatch):

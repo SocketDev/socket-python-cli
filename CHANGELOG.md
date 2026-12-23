@@ -1,35 +1,33 @@
 # Changelog
 
-## 2.16.12
+## 2.16.11
+
+### Changed
+
+- Update the pinned reachability engine (Coana CLI) to `15.16.8`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+- Update the Socket Python SDK to `3.8.0`.
 
 ### Fixed
 
-- Startup configuration debug output lists only approved operational settings,
-  omitting credentials, committer details, commit messages, local paths, and
-  plugin configuration. Integration logging masks URL paths, including malformed
-  URLs and Slack webhook lists; Slack environment contents are reported only as
-  set or unset.
-- The ignore-command authorization policy remains visible in configuration
-  debug output with `--enable-debug` so comment-handling decisions can be diagnosed.
-- Alert timestamps retain their leading and trailing characters when the
-  optional timezone suffix is removed.
-- Slack, Teams, Jira, webhook, and GitLab commit-status requests use a 30-second
-  timeout so an unresponsive endpoint cannot hold a scan open indefinitely.
-- Jira request failures are logged without interrupting report file creation or
-  changing the scan's exit code.
+- Repository lookup and creation honor `--workspace`, including the lookup
+  used to select a comparison's baseline scan.
+- Startup debug output lists only approved operational settings, omitting
+  credentials, identities, commit messages, local paths, and plugin configuration.
+  Debug mode is enabled before configuration is logged, and the public
+  ignore-command authorization policy remains visible for diagnosis.
+- Integration diagnostics mask credential fields and URL paths, including
+  malformed URLs and Slack webhook lists. Slack configuration environment
+  contents are reported only as set or unset.
+- Alert timestamps retain their original characters when the optional timezone
+  suffix is removed.
+- Slack, Teams, Jira, webhook, and GitLab requests use a 30-second timeout so
+  unresponsive integrations cannot hold a scan open indefinitely.
+- Jira request failures preserve report file generation and the scan's exit code.
 - Manifest upload validation also runs under `python -O`.
-- Duplicate SBOM package diagnostics use debug logging, keeping stdout available
-  for machine-readable reports.
-- Configuration warnings and errors use the CLI's configured logger.
-
-## 2.16.11
-
-### Changed: bump pinned Coana CLI to 15.16.7
-
-- Bumped the pinned reachability engine (the Coana CLI) from `15.16.6` to
-  `15.16.7`. See the
-  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
-  for engine changes.
+- Configuration warnings and errors use the CLI's configured logger. Duplicate
+  SBOM diagnostics use debug logging, keeping stdout available for reports.
 
 ## 2.16.10
 

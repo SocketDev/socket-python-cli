@@ -25,6 +25,15 @@ def latest_pypi_version() -> Version:
     return max((v for v in versions if not v.is_prerelease and not v.is_devrelease), default=Version("0.0.0"))
 
 
+def release_tag_exists(version: Version) -> bool:
+    return (
+        subprocess.run(
+            ["git", "rev-parse", "--quiet", "--verify", f"refs/tags/v{version}"], capture_output=True, check=False
+        ).returncode
+        == 0
+    )
+
+
 def main() -> int:
     from scripts.ci.pypi_lookup import PyPILookupError
 
@@ -71,22 +80,17 @@ def main() -> int:
 
     # Published release tags are immutable, even if publication to PyPI fails.
     tag = f"v{pr_ver}"
-    if (
-        subprocess.run(
-            ["git", "rev-parse", "--quiet", "--verify", f"refs/tags/{tag}"], capture_output=True, check=False
-        ).returncode
-        == 0
-    ):
+    if release_tag_exists(pr_ver):
         return reject(
             f"❌ Tag {tag} already exists, so {pr_ver} can never be released "
             f"(latest PyPI release: {pypi_ver}). Bump to a version with no tag."
         )
 
     if pr_ver < main_ver:
-        return reject(f"❌ Version moves backwards: main is {main_ver}, PR is {pr_ver}.")
-
-    # Multiple pull requests may share main's unreleased version.
-    if pr_ver == main_ver:
+        if release_tag_exists(main_ver):
+            return reject(f"❌ Version moves backwards from main's tagged release {main_ver} to {pr_ver}.")
+        print(f"✅ Consolidating unpublished versions into {pr_ver}. Main: {main_ver}, PyPI: {pypi_ver}")
+    elif pr_ver == main_ver:
         print(f"✅ Riding main's unreleased {pr_ver} (latest PyPI release: {pypi_ver}).")
     else:
         print(f"✅ Version properly incremented. Main: {main_ver}, PyPI: {pypi_ver}, PR: {pr_ver}")
