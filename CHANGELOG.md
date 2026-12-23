@@ -18,6 +18,10 @@
   [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
   for engine changes.
 
+### Fixed: repository lookup and creation honor `--workspace`
+
+- The CLI finds and creates repositories in the selected workspace.
+
 ## 2.16.10
 
 ### Changed: bump pinned Coana CLI to 15.16.6
