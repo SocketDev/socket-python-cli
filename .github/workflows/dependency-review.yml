@@ -156,7 +156,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           uv: "true"
           mode: firewall-free
@@ -248,7 +248,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           uv: "true"
           mode: firewall-enterprise
@@ -340,7 +340,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           node: "true"
           mode: firewall-free
@@ -402,7 +402,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           node: "true"
           mode: firewall-enterprise
@@ -464,7 +464,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           python: "true"
           mode: firewall-free
@@ -529,7 +529,7 @@ jobs:
             echo "sha=${{ github.event.pull_request.head.sha }}"
           } > sfw-artifacts/context.txt
 
-      - uses: $/.github/actions/setup-sfw
+      - uses: ./.github/actions/setup-sfw
         with:
           python: "true"
           mode: firewall-enterprise

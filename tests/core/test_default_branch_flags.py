@@ -6,10 +6,12 @@ from git import Repo
 from socketsecurity import socketcli
 from socketsecurity.core import Core
 from socketsecurity.core.git_interface import Git
-from tests.core.test_strict_blocking_no_manifest_change import cli_runtime  # noqa: F401
-from tests.unit.test_git_interface import (  # noqa: F401
+from tests.core.test_strict_blocking_no_manifest_change import cli_runtime as cli_runtime
+from tests.unit.test_git_interface import (
     CI_ENVIRONMENT_VARIABLES,
-    release_tag_checkout,
+)
+from tests.unit.test_git_interface import (
+    release_tag_checkout as release_tag_checkout,
 )
 
 REAL_APPLY_GIT_CONTEXT = socketcli.apply_git_context
@@ -24,7 +26,7 @@ def _flags(params):
     return params.make_default_branch, params.set_as_pending_head
 
 
-def test_detected_default_branch_makes_the_scan_the_head(cli_runtime):  # noqa: F811
+def test_detected_default_branch_makes_the_scan_the_head(cli_runtime):
     cli_runtime.git_repo.is_default_branch = True
 
     assert cli_runtime.run() == 0
@@ -33,7 +35,7 @@ def test_detected_default_branch_makes_the_scan_the_head(cli_runtime):  # noqa: 
 
 
 @pytest.mark.parametrize("ci_says_default", [True, False])
-def test_no_default_branch_wins_over_detection(cli_runtime, ci_says_default):  # noqa: F811
+def test_no_default_branch_wins_over_detection(cli_runtime, ci_says_default):
     cli_runtime.git_repo.is_default_branch = ci_says_default
 
     assert cli_runtime.run(["--no-default-branch"]) == 0
@@ -42,7 +44,7 @@ def test_no_default_branch_wins_over_detection(cli_runtime, ci_says_default):  #
 
 
 @pytest.fixture
-def github_dispatch_on_develop(cli_runtime, release_tag_checkout, monkeypatch, mocker):  # noqa: F811
+def github_dispatch_on_develop(cli_runtime, release_tag_checkout, monkeypatch, mocker):
     """
     A --scm github run with DEFAULT_BRANCH=true, dispatched on develop (the default
     branch) while the checkout is the v1.0 release tag on main. Git and the SCM
@@ -66,9 +68,12 @@ def github_dispatch_on_develop(cli_runtime, release_tag_checkout, monkeypatch, m
     def run(flags=()):
         return cli_runtime.run(
             [
-                "--scm", "github",
-                "--target-path", str(release_tag_checkout.path),
-                "--branch", "develop",
+                "--scm",
+                "github",
+                "--target-path",
+                str(release_tag_checkout.path),
+                "--branch",
+                "develop",
                 *flags,
             ]
         )
@@ -85,7 +90,10 @@ def github_dispatch_on_develop(cli_runtime, release_tag_checkout, monkeypatch, m
     ],
 )
 def test_scm_detection_honors_an_explicit_ref_off_the_default_branch(
-        cli_runtime, github_dispatch_on_develop, release_tag_checkout, explicit_ref  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    release_tag_checkout,
+    explicit_ref,
 ):
     flags = [release_tag_checkout.release_sha if f == "RELEASE" else f for f in explicit_ref]
 
@@ -96,7 +104,10 @@ def test_scm_detection_honors_an_explicit_ref_off_the_default_branch(
 
 
 def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_cloned(
-        cli_runtime, github_dispatch_on_develop, release_tag_checkout, monkeypatch  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    release_tag_checkout,
+    monkeypatch,
 ):
     monkeypatch.setenv("GITHUB_SHA", "f" * 40)
 
@@ -106,7 +117,9 @@ def test_scm_detection_honors_an_explicit_commit_when_the_ci_commit_is_not_clone
 
 
 def test_scm_detection_requires_explicit_ci_commit_in_checkout(
-        cli_runtime, github_dispatch_on_develop, monkeypatch  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    monkeypatch,
 ):
     missing_sha = "f" * 40
     monkeypatch.setenv("GITHUB_SHA", missing_sha)
@@ -119,7 +132,8 @@ def test_scm_detection_requires_explicit_ci_commit_in_checkout(
 
 
 def test_scm_detection_still_marks_the_default_branch_run(
-        cli_runtime, github_dispatch_on_develop  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
 ):
     assert github_dispatch_on_develop() == 0
 
@@ -130,7 +144,9 @@ def test_scm_detection_still_marks_the_default_branch_run(
 
 @pytest.mark.parametrize("branch", ["refs/heads/develop", "origin/develop", "refs/remotes/origin/develop"])
 def test_qualified_default_branch_uses_the_short_branch_name(
-        cli_runtime, github_dispatch_on_develop, branch  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    branch,
 ):
     assert github_dispatch_on_develop(["--branch", branch]) == 0
 
@@ -148,7 +164,10 @@ def test_qualified_default_branch_uses_the_short_branch_name(
     ],
 )
 def test_qualified_ref_must_name_the_default_branch_to_promote(
-        cli_runtime, github_dispatch_on_develop, branch, expected_branch  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    branch,
+    expected_branch,
 ):
     assert github_dispatch_on_develop(["--branch", branch]) == 0
 
@@ -158,7 +177,9 @@ def test_qualified_ref_must_name_the_default_branch_to_promote(
 
 
 def test_branch_named_like_a_remote_shorthand_keeps_its_name(
-        cli_runtime, github_dispatch_on_develop, release_tag_checkout  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    release_tag_checkout,
 ):
     Repo(release_tag_checkout.path).create_head("origin/develop")
 
@@ -170,17 +191,23 @@ def test_branch_named_like_a_remote_shorthand_keeps_its_name(
 
 
 def test_explicit_default_branch_overrides_the_explicit_ref_check(
-        cli_runtime, github_dispatch_on_develop, release_tag_checkout  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
+    release_tag_checkout,
 ):
-    assert github_dispatch_on_develop(
-        ["--branch", "main", "--commit-sha", release_tag_checkout.release_sha, "--default-branch"]
-    ) == 0
+    assert (
+        github_dispatch_on_develop(
+            ["--branch", "main", "--commit-sha", release_tag_checkout.release_sha, "--default-branch"]
+        )
+        == 0
+    )
 
     assert _flags(_scan_params(cli_runtime)) == (True, True)
 
 
 def test_no_default_branch_overrides_scm_and_git_detection(
-        cli_runtime, github_dispatch_on_develop  # noqa: F811
+    cli_runtime,
+    github_dispatch_on_develop,
 ):
     assert github_dispatch_on_develop(["--no-default-branch"]) == 0
 
@@ -192,15 +219,17 @@ def test_no_default_branch_overrides_scm_and_git_detection(
     [(None, "release@example.com"), ("ci-actor", "ci-actor")],
 )
 def test_explicit_commit_supplies_message_and_committer_fallback(
-        cli_runtime, github_dispatch_on_develop, release_tag_checkout,  # noqa: F811
-        monkeypatch, actor, committer,
+    cli_runtime,
+    github_dispatch_on_develop,
+    release_tag_checkout,
+    monkeypatch,
+    actor,
+    committer,
 ):
     if actor:
         monkeypatch.setenv("GITHUB_ACTOR", actor)
 
-    assert github_dispatch_on_develop(
-        ["--branch", "main", "--commit-sha", release_tag_checkout.release_sha]
-    ) == 0
+    assert github_dispatch_on_develop(["--branch", "main", "--commit-sha", release_tag_checkout.release_sha]) == 0
 
     params = _scan_params(cli_runtime)
     assert params.commit_message.strip() == "release 1.0"

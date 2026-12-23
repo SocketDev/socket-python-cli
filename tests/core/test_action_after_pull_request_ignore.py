@@ -5,6 +5,7 @@ merge request comment ignores its package. These tests serve raw API JSON from a
 local HTTP server to the real SDK, so the alerts go through the SDK's parsing and
 the full-scan stream's dedupe before the CLI reads them.
 """
+
 import functools
 import json
 import sys
@@ -196,9 +197,7 @@ def _comment(body, comment_id=1):
 
 
 def _ignore(*bodies):
-    return Comments.check_for_socket_comments(
-        {i: _comment(body, i) for i, body in enumerate(bodies, start=1)}
-    )
+    return Comments.check_for_socket_comments({i: _comment(body, i) for i, body in enumerate(bodies, start=1)})
 
 
 IGNORE_ALPHA = "@SocketSecurity ignore npm/alpha@1.0.0"
@@ -209,11 +208,21 @@ IGNORE_NO_MATCH = "@SocketSecurity ignore npm/nomatch@9.9.9"
 
 class TestIssuesFromTheApi:
     def test_field_is_set_only_when_the_api_sends_it(self, socket_api):
-        _serve_diff_scan(socket_api, added=[_artifact("added", "a1", "alpha", [
-            _alert("k-kept", "malware", after_ignore="error"),
-            _alert("k-lowered", "didYouMean", after_ignore="warn"),
-            _alert("k-removed", "envVars"),
-        ])])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact(
+                    "added",
+                    "a1",
+                    "alpha",
+                    [
+                        _alert("k-kept", "malware", after_ignore="error"),
+                        _alert("k-lowered", "didYouMean", after_ignore="warn"),
+                        _alert("k-removed", "envVars"),
+                    ],
+                )
+            ],
+        )
 
         diff = _diff(_core(socket_api))
 
@@ -236,10 +245,13 @@ class TestIssuesFromTheApi:
 
     def test_sightings_consolidate_to_the_blocking_one_with_the_strictest_after_ignore(self, socket_api):
         """A Block with no field and a Warn the ignore keeps end as a Block lowered to Warn."""
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1")]),
-            _artifact("added", "a2", "alpha", [_alert("k2", action="warn", after_ignore="warn")]),
-        ])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1")]),
+                _artifact("added", "a2", "alpha", [_alert("k2", action="warn", after_ignore="warn")]),
+            ],
+        )
 
         diff = _diff(_core(socket_api))
 
@@ -271,15 +283,32 @@ class TestIssuesFromTheApi:
 
     def test_streamed_diff_fallback_carries_the_field(self, socket_api):
         socket_api.json("POST", f"orgs/{ORG}/diff-scans/from-ids", {"error": {"message": "boom"}}, status=500)
-        socket_api.json("GET", f"orgs/{ORG}/full-scans/diff", {
-            "before": {"id": "head", "repository_id": "r", "branch": "main", "organization_id": "o", "committers": []},
-            "after": {"id": "new", "repository_id": "r", "branch": "feature", "organization_id": "o", "committers": []},
-            "directDependenciesChanged": False,
-            "diff_report_url": "",
-            "artifacts": {name: [] for name in BUCKETS} | {
-                "added": [_artifact("added", "a1", "alpha", [_alert("k1", after_ignore="warn")])],
+        socket_api.json(
+            "GET",
+            f"orgs/{ORG}/full-scans/diff",
+            {
+                "before": {
+                    "id": "head",
+                    "repository_id": "r",
+                    "branch": "main",
+                    "organization_id": "o",
+                    "committers": [],
+                },
+                "after": {
+                    "id": "new",
+                    "repository_id": "r",
+                    "branch": "feature",
+                    "organization_id": "o",
+                    "committers": [],
+                },
+                "directDependenciesChanged": False,
+                "diff_report_url": "",
+                "artifacts": {name: [] for name in BUCKETS}
+                | {
+                    "added": [_artifact("added", "a1", "alpha", [_alert("k1", after_ignore="warn")])],
+                },
             },
-        })
+        )
 
         diff = _diff(_core(socket_api))
 
@@ -289,8 +318,14 @@ class TestIssuesFromTheApi:
 
 def _issue_with(after_ignore=None, *, error=True, warn=False, name="alpha"):
     issue = Issue(
-        pkg_type="npm", pkg_name=name, pkg_version="1.0.0", type="malware",
-        purl=f"{name}@1.0.0", key=f"k-{name}", error=error, warn=warn,
+        pkg_type="npm",
+        pkg_name=name,
+        pkg_version="1.0.0",
+        type="malware",
+        purl=f"{name}@1.0.0",
+        key=f"k-{name}",
+        error=error,
+        warn=warn,
     )
     if after_ignore is not None:
         issue.action_after_pull_request_ignore = after_ignore
@@ -336,23 +371,41 @@ class TestRemoveAlerts:
 def _run_pull_request(monkeypatch, socket_api, *commands, extra_args=()):
     """A pull request run; ignore comments get ids 1, 2, ..."""
     argv = [
-        "socketcli", "--api-token", "test", "--scm", "github",
-        "--repo", "repo", "--branch", "feature", "--pr-number", "42",
-        "--files", '["package.json"]', *extra_args,
+        "socketcli",
+        "--api-token",
+        "test",
+        "--scm",
+        "github",
+        "--repo",
+        "repo",
+        "--branch",
+        "feature",
+        "--pr-number",
+        "42",
+        "--files",
+        '["package.json"]',
+        *extra_args,
     ]
     monkeypatch.setattr(sys, "argv", argv)
     for key, value in {
-        "GH_API_TOKEN": "test", "GITHUB_EVENT_NAME": "pull_request",
-        "EVENT_ACTION": "synchronize", "GITHUB_REPOSITORY": "acme/repo",
+        "GH_API_TOKEN": "test",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "EVENT_ACTION": "synchronize",
+        "GITHUB_REPOSITORY": "acme/repo",
         "DEFAULT_BRANCH": "false",
     }.items():
         monkeypatch.setenv(key, value)
 
     raw_comments = {i: _comment(body, i) for i, body in enumerate(commands, start=1)}
     raw_comments[100] = _comment("<!-- socket-security-comment-actions -->", comment_id=100)
-    monkeypatch.setattr(Github, "get_comments_for_pr", lambda self: Comments.check_for_socket_comments(
-        raw_comments, is_authorized=lambda comment: True,
-    ))
+    monkeypatch.setattr(
+        Github,
+        "get_comments_for_pr",
+        lambda self: Comments.check_for_socket_comments(
+            raw_comments,
+            is_authorized=lambda comment: True,
+        ),
+    )
     posted = Mock()
     monkeypatch.setattr(Github, "add_socket_comments", posted)
     monkeypatch.setattr(Github, "comment_reaction_exists", Mock(return_value=False))
@@ -420,11 +473,14 @@ class TestPullRequestRun:
         assert run.reacted
 
     def test_gitlab_report_keeps_the_kept_and_lowered_blocks(self, monkeypatch, socket_api):
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
-            _artifact("added", "a2", "beta", [_alert("k2", after_ignore="warn")]),
-            _artifact("added", "a3", "gamma", [_alert("k3")]),
-        ])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
+                _artifact("added", "a2", "beta", [_alert("k2", after_ignore="warn")]),
+                _artifact("added", "a3", "gamma", [_alert("k3")]),
+            ],
+        )
 
         run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALL)
 
@@ -450,9 +506,12 @@ class TestPullRequestRun:
 
     @pytest.mark.parametrize("command", [IGNORE_ALPHA, IGNORE_ALL])
     def test_warn_that_stays_warn_is_not_counted_as_ignored(self, monkeypatch, socket_api, command):
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", action="warn", after_ignore="warn")]),
-        ])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", action="warn", after_ignore="warn")]),
+            ],
+        )
 
         run = _run_pull_request(monkeypatch, socket_api, command)
 
@@ -462,10 +521,13 @@ class TestPullRequestRun:
         assert not run.reacted
 
     def test_only_an_ignore_that_changed_an_alert_gets_a_reaction(self, monkeypatch, socket_api):
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
-            _artifact("added", "a2", "beta", [_alert("k2")]),
-        ])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
+                _artifact("added", "a2", "beta", [_alert("k2")]),
+            ],
+        )
 
         run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALPHA, IGNORE_BETA)
 
@@ -474,10 +536,13 @@ class TestPullRequestRun:
         assert [e["artifact_purl"] for e in run.events] == ["beta@1.0.0"]
 
     def test_ignore_all_that_changed_an_alert_gets_a_reaction(self, monkeypatch, socket_api):
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
-            _artifact("added", "a2", "beta", [_alert("k2")]),
-        ])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
+                _artifact("added", "a2", "beta", [_alert("k2")]),
+            ],
+        )
 
         run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALL)
 
@@ -532,7 +597,8 @@ def _render(socket_api, *args, **buckets):
 def _v1_comments(socket_api):
     """Payloads without the field; their comments must match what main renders."""
     small, _ = _render(
-        socket_api, "--strict-blocking",
+        socket_api,
+        "--strict-blocking",
         added=[
             _artifact("added", "a1", "alpha", [_alert("k1"), _alert("k2", "didYouMean", action="warn")]),
             _artifact("added", "a2", "lic", [_license("k3"), _license("k4", action="warn")]),
@@ -593,9 +659,12 @@ class TestPullRequestComment:
         assert f"start-socket-alert-{Messages.KEPT_WARN_ALERT_MARKER}" not in body
 
     def test_warn_that_stays_warn_is_marked_kept_warn_without_an_ignore_line(self, socket_api):
-        body, _ = _render(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", action="warn", after_ignore="warn")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", action="warn", after_ignore="warn")]),
+            ],
+        )
 
         section = _section(body, Messages.KEPT_WARN_ALERT_MARKER)
         assert "<td><strong>Warn</strong></td>" in section
@@ -607,10 +676,18 @@ class TestPullRequestComment:
         alerts = []
         for title, error, after_ignore in members:
             alert = Issue(
-                pkg_type="npm", pkg_name="lic", pkg_version="1.0.0", type="licenseSpdxDisj",
-                purl="lic@1.0.0", key=f"k-{title}", title=title, severity="low",
-                manifests="package.json", url="https://socket.dev/npm/package/lic",
-                error=error, warn=not error,
+                pkg_type="npm",
+                pkg_name="lic",
+                pkg_version="1.0.0",
+                type="licenseSpdxDisj",
+                purl="lic@1.0.0",
+                key=f"k-{title}",
+                title=title,
+                severity="low",
+                manifests="package.json",
+                url="https://socket.dev/npm/package/lic",
+                error=error,
+                warn=not error,
             )
             if after_ignore is not None:
                 alert.action_after_pull_request_ignore = after_ignore
@@ -646,10 +723,14 @@ class TestPullRequestComment:
 
     def test_truncation_notes_kept_rows_it_cut(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
-        body, diff = _render(socket_api, added=filler + [
-            _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="error")]),
-            _artifact("added", "lowered", "lowered", [_license("k-lowered", after_ignore="warn")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[
+                *filler,
+                _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="error")]),
+                _artifact("added", "lowered", "lowered", [_license("k-lowered", after_ignore="warn")]),
+            ],
+        )
 
         assert len(body.encode()) <= Messages.SECURITY_COMMENT_SIZE_BUDGET
         assert Messages.NEW_ALERTS_TRUNCATED_MARKER in body
@@ -659,9 +740,10 @@ class TestPullRequestComment:
 
     def test_truncation_without_kept_rows_cut_adds_no_kept_marker(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
-        body, _ = _render(socket_api, added=[
-            _artifact("added", "kept", "kept", [_alert("k-kept", after_ignore="error")]),
-        ] + filler)
+        body, _ = _render(
+            socket_api,
+            added=[_artifact("added", "kept", "kept", [_alert("k-kept", after_ignore="error")]), *filler],
+        )
 
         assert Messages.NEW_ALERTS_TRUNCATED_MARKER in body
         assert "start-socket-alert-kept-error" in body
@@ -672,14 +754,22 @@ class TestPullRequestComment:
 class TestCommentOnlyFlow:
     @pytest.fixture
     def kept_rows_body(self, socket_api):
-        body, _ = _render(socket_api, added=[
-            _artifact("added", "a1", "alpha", [
-                _alert("k1", after_ignore="error"),
-                _alert("k2", "didYouMean", after_ignore="warn"),
-                _alert("k3", "envVars", action="warn", after_ignore="warn"),
-            ]),
-            _artifact("added", "a2", "beta", [_alert("k4")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[
+                _artifact(
+                    "added",
+                    "a1",
+                    "alpha",
+                    [
+                        _alert("k1", after_ignore="error"),
+                        _alert("k2", "didYouMean", after_ignore="warn"),
+                        _alert("k3", "envVars", action="warn", after_ignore="warn"),
+                    ],
+                ),
+                _artifact("added", "a2", "beta", [_alert("k4")]),
+            ],
+        )
         return body
 
     @pytest.mark.parametrize("command", [IGNORE_ALPHA, IGNORE_ALL])
@@ -702,9 +792,10 @@ class TestCommentOnlyFlow:
 
     def test_truncated_comment_keeps_its_table_under_ignore_all(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
-        body, _ = _render(socket_api, added=filler + [
-            _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="error")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[*filler, _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="error")])],
+        )
 
         new_body = _process(body, IGNORE_ALL)
 
@@ -722,9 +813,10 @@ class TestTruncatedRequiredWarn:
     @pytest.fixture
     def body(self, socket_api):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
-        body, _ = _render(socket_api, added=filler + [
-            _artifact("added", "req", "req", [_license("k-req", action="warn", after_ignore="warn")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[*filler, _artifact("added", "req", "req", [_license("k-req", action="warn", after_ignore="warn")])],
+        )
         assert Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER in body
         assert f"start-socket-alert-{Messages.KEPT_WARN_ALERT_MARKER}" not in body
         assert len(body.encode()) <= Messages.SECURITY_COMMENT_SIZE_BUDGET
@@ -762,14 +854,21 @@ class TestExistingRequiredWarn:
 
 COMMENT_ONLY_ENV = {
     "github": {
-        "GH_API_TOKEN": "synthetic", "GITHUB_EVENT_NAME": "issue_comment",
-        "EVENT_ACTION": "created", "GITHUB_REPOSITORY": "acme/repo", "DEFAULT_BRANCH": "false",
+        "GH_API_TOKEN": "synthetic",
+        "GITHUB_EVENT_NAME": "issue_comment",
+        "EVENT_ACTION": "created",
+        "GITHUB_REPOSITORY": "acme/repo",
+        "DEFAULT_BRANCH": "false",
     },
     "gitlab": {
-        "GITLAB_TOKEN": "synthetic", "CI_PIPELINE_SOURCE": "issue_comment",
-        "CI_MERGE_REQUEST_IID": "7", "CI_MERGE_REQUEST_PROJECT_ID": "1",
-        "CI_API_V4_URL": "http://127.0.0.1:9/api/v4", "CI_PROJECT_NAME": "repo",
-        "CI_COMMIT_SHA": "abc", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feature",
+        "GITLAB_TOKEN": "synthetic",
+        "CI_PIPELINE_SOURCE": "issue_comment",
+        "CI_MERGE_REQUEST_IID": "7",
+        "CI_MERGE_REQUEST_PROJECT_ID": "1",
+        "CI_API_V4_URL": "http://127.0.0.1:9/api/v4",
+        "CI_PROJECT_NAME": "repo",
+        "CI_COMMIT_SHA": "abc",
+        "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feature",
         "CI_DEFAULT_BRANCH": "main",
     },
 }
@@ -777,19 +876,35 @@ COMMENT_ONLY_ENV = {
 
 def _run_comment_only(monkeypatch, socket_api, scm, security_body, *commands, extra_args=()):
     """A comment event that only rewrites the security comment; ignore comments get ids 1, 2, ..."""
-    monkeypatch.setattr(sys, "argv", [
-        "socketcli", "--api-token", "test", "--scm", scm, "--repo", "repo", "--branch", "feature",
-        *(("--pr-number", "42") if scm == "github" else ("--enable-commit-status",)), *extra_args,
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "socketcli",
+            "--api-token",
+            "test",
+            "--scm",
+            scm,
+            "--repo",
+            "repo",
+            "--branch",
+            "feature",
+            *(("--pr-number", "42") if scm == "github" else ("--enable-commit-status",)),
+            *extra_args,
+        ],
+    )
     for key, value in {**COMMENT_ONLY_ENV[scm], "RUN_ENVIRONMENT": "dev"}.items():
         monkeypatch.setenv(key, value)
 
     adapter = Github if scm == "github" else Gitlab
     raw_comments = {} if security_body is None else {100: _security(security_body)}
     raw_comments.update({i: _comment(body, i) for i, body in enumerate(commands, start=1)})
-    get_comments = Mock(side_effect=lambda: Comments.check_for_socket_comments(
-        raw_comments, is_authorized=lambda comment: True,
-    ))
+    get_comments = Mock(
+        side_effect=lambda: Comments.check_for_socket_comments(
+            raw_comments,
+            is_authorized=lambda comment: True,
+        )
+    )
     monkeypatch.setattr(adapter, "get_comments_for_pr", lambda self: get_comments())
     update_comment = Mock()
     monkeypatch.setattr(adapter, "update_comment", update_comment)
@@ -840,12 +955,23 @@ def _v1_ignore_runs(monkeypatch, socket_api):
     comments = _v1_comments(socket_api)
     runs = {}
     for name, args in (("pull_request", ()), ("pull_request_strict", ("--strict-blocking",))):
-        _serve_diff_scan(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1"), _alert("k2", "didYouMean", action="warn")]),
-            _artifact("added", "a2", "beta", [_alert("k3")]),
-        ], unchanged=[_artifact("unchanged", "u1", "gamma")])
+        _serve_diff_scan(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1"), _alert("k2", "didYouMean", action="warn")]),
+                _artifact("added", "a2", "beta", [_alert("k3")]),
+            ],
+            unchanged=[_artifact("unchanged", "u1", "gamma")],
+        )
         socket_api.ndjson(f"orgs/{ORG}/full-scans/new", _scan_artifact("u1", "gamma", "wheel", [_alert("k4")]))
-        run = _run_pull_request(monkeypatch, socket_api, IGNORE_ALPHA, IGNORE_NO_MATCH, "@SocketSecurity ignore npm/gamma@1.0.0", extra_args=args)
+        run = _run_pull_request(
+            monkeypatch,
+            socket_api,
+            IGNORE_ALPHA,
+            IGNORE_NO_MATCH,
+            "@SocketSecurity ignore npm/gamma@1.0.0",
+            extra_args=args,
+        )
         runs[f"github/{name}"] = {"code": run.code, "reacted": run.reacted, "events": _stable(run.events)}
     for scm in ("github", "gitlab"):
         for name, body, commands in (
@@ -866,16 +992,21 @@ class TestCommentOnlyIgnoreCounting:
 
     @pytest.fixture
     def kept_and_removable_body(self, socket_api):
-        body, _ = _render(socket_api, added=[
-            _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
-            _artifact("added", "a2", "beta", [_alert("k2")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[
+                _artifact("added", "a1", "alpha", [_alert("k1", after_ignore="error")]),
+                _artifact("added", "a2", "beta", [_alert("k2")]),
+            ],
+        )
         assert "start-socket-alert-beta@1.0.0" in body
         return body
 
     @pytest.mark.parametrize("scm", ["github", "gitlab"])
     @pytest.mark.parametrize("command", [IGNORE_ALPHA, IGNORE_ALL])
-    def test_ignore_that_removes_no_row_gets_no_reaction_or_event(self, monkeypatch, socket_api, kept_body, scm, command):
+    def test_ignore_that_removes_no_row_gets_no_reaction_or_event(
+        self, monkeypatch, socket_api, kept_body, scm, command
+    ):
         run = _run_comment_only(monkeypatch, socket_api, scm, kept_body, command)
 
         assert run.code == 0
@@ -887,7 +1018,11 @@ class TestCommentOnlyIgnoreCounting:
 
     @pytest.mark.parametrize("scm", ["github", "gitlab"])
     def test_ignore_that_removes_a_row_keeps_its_reaction_and_event(
-        self, monkeypatch, socket_api, kept_and_removable_body, scm,
+        self,
+        monkeypatch,
+        socket_api,
+        kept_and_removable_body,
+        scm,
     ):
         run = _run_comment_only(monkeypatch, socket_api, scm, kept_and_removable_body, IGNORE_ALPHA, IGNORE_BETA)
 
@@ -898,7 +1033,11 @@ class TestCommentOnlyIgnoreCounting:
 
     @pytest.mark.parametrize("scm", ["github", "gitlab"])
     def test_ignore_all_that_removes_a_row_keeps_its_reaction_and_event(
-        self, monkeypatch, socket_api, kept_and_removable_body, scm,
+        self,
+        monkeypatch,
+        socket_api,
+        kept_and_removable_body,
+        scm,
     ):
         run = _run_comment_only(monkeypatch, socket_api, scm, kept_and_removable_body, IGNORE_ALL)
 
@@ -907,9 +1046,10 @@ class TestCommentOnlyIgnoreCounting:
 
     @pytest.mark.parametrize("scm", ["github", "gitlab"])
     def test_ignore_all_over_a_truncated_kept_table_gets_no_reaction_or_event(self, monkeypatch, socket_api, scm):
-        body, _ = _render(socket_api, added=[
-            _artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}", after_ignore="error")]) for i in range(85)
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}", after_ignore="error")]) for i in range(85)],
+        )
         assert Messages.NEW_ALERTS_TRUNCATED_MARKER in body
         assert Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER in body
         assert "start-socket-alert-pkg" not in body
@@ -965,9 +1105,10 @@ class TestGitlabCommentOnlyStatus:
     @pytest.mark.parametrize("command", ["LGTM", IGNORE_ALL])
     def test_truncation_marker_alone_posts_no_status(self, monkeypatch, socket_api, command):
         filler = [_artifact("added", f"a{i}", f"pkg{i}", [_alert(f"k{i}")]) for i in range(60)]
-        body, _ = _render(socket_api, added=filler + [
-            _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="warn")]),
-        ])
+        body, _ = _render(
+            socket_api,
+            added=[*filler, _artifact("added", "kept", "kept", [_license("k-kept", after_ignore="warn")])],
+        )
         assert Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER in body
         assert "start-socket-alert-kept-error" not in body
         assert "start-socket-alert-lowered-warn" not in body

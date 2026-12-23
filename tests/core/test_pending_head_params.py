@@ -4,7 +4,7 @@ import pytest
 
 from socketsecurity.core import Core
 from socketsecurity.core.scm.github import Github
-from tests.core.test_strict_blocking_no_manifest_change import cli_runtime  # noqa: F401
+from tests.core.test_strict_blocking_no_manifest_change import cli_runtime as cli_runtime
 
 PULL_REQUEST_ENVIRONMENT = (
     "GITHUB_EVENT_NAME",
@@ -33,7 +33,7 @@ def _scan_params(runtime):
     return runtime.full_scan.call_args.args[1]
 
 
-def test_branch_scan_asks_to_be_the_branch_head(cli_runtime):  # noqa: F811
+def test_branch_scan_asks_to_be_the_branch_head(cli_runtime):
     assert cli_runtime.run(["--branch", "release/1.0"]) == 0
 
     params = _scan_params(cli_runtime)
@@ -42,7 +42,7 @@ def test_branch_scan_asks_to_be_the_branch_head(cli_runtime):  # noqa: F811
     assert params.make_default_branch is False
 
 
-def test_default_branch_scan_is_the_head_and_the_default_branch(cli_runtime):  # noqa: F811
+def test_default_branch_scan_is_the_head_and_the_default_branch(cli_runtime):
     cli_runtime.git_repo.is_default_branch = True
 
     assert cli_runtime.run() == 0
@@ -52,7 +52,7 @@ def test_default_branch_scan_is_the_head_and_the_default_branch(cli_runtime):  #
     assert params.make_default_branch is True
 
 
-def test_pull_request_scan_of_a_non_default_branch_does_not_request_the_head(cli_runtime):  # noqa: F811
+def test_pull_request_scan_of_a_non_default_branch_does_not_request_the_head(cli_runtime):
     assert cli_runtime.run(["--pr-number", "42"]) == 0
 
     params = _scan_params(cli_runtime)
@@ -61,7 +61,8 @@ def test_pull_request_scan_of_a_non_default_branch_does_not_request_the_head(cli
 
 
 def test_pull_request_event_without_a_pr_number_does_not_request_the_head(
-        cli_runtime, monkeypatch  # noqa: F811
+    cli_runtime,
+    monkeypatch,
 ):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GITHUB_REF", "refs/pull/7/merge")
@@ -74,7 +75,9 @@ def test_pull_request_event_without_a_pr_number_does_not_request_the_head(
 
 
 def test_scm_comparison_without_a_pr_number_does_not_request_the_head(
-        cli_runtime, monkeypatch, mocker  # noqa: F811
+    cli_runtime,
+    monkeypatch,
+    mocker,
 ):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("EVENT_ACTION", "synchronize")
@@ -93,7 +96,7 @@ def test_scm_comparison_without_a_pr_number_does_not_request_the_head(
     assert cli_runtime.compare.call_args.args[1].set_as_pending_head is False
 
 
-def test_explicit_default_branch_on_a_pull_request_still_requests_the_head(cli_runtime):  # noqa: F811
+def test_explicit_default_branch_on_a_pull_request_still_requests_the_head(cli_runtime):
     assert cli_runtime.run(["--pr-number", "42", "--default-branch"]) == 0
 
     params = _scan_params(cli_runtime)
@@ -102,7 +105,7 @@ def test_explicit_default_branch_on_a_pull_request_still_requests_the_head(cli_r
 
 
 @pytest.mark.parametrize("detected_default", [True, False], ids=["default-branch", "tracked-branch"])
-def test_no_default_branch_does_not_request_the_head(cli_runtime, detected_default):  # noqa: F811
+def test_no_default_branch_does_not_request_the_head(cli_runtime, detected_default):
     cli_runtime.git_repo.is_default_branch = detected_default
 
     assert cli_runtime.run(["--branch", "release/1.0", "--no-default-branch"]) == 0
@@ -114,7 +117,8 @@ def test_no_default_branch_does_not_request_the_head(cli_runtime, detected_defau
 
 @pytest.mark.parametrize("force_default", [False, True], ids=["automatic", "explicit"])
 def test_missing_explicit_commit_requires_a_default_branch_override_to_request_the_head(
-        cli_runtime, force_default  # noqa: F811
+    cli_runtime,
+    force_default,
 ):
     cli_runtime.git_repo.explicit_commit_is_missing = True
     cli_runtime.git_repo.explicit_ref_allows_default_branch = lambda: False

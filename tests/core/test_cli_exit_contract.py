@@ -25,8 +25,12 @@ POLICIES = [
     pytest.param(["--disable-blocking", "--exit-code-on-api-error", "100"], 0, id="both"),
 ]
 TOKEN_VARS = (
-    "SOCKET_SECURITY_API_KEY", "SOCKET_SECURITY_API_TOKEN", "SOCKET_API_KEY", "SOCKET_API_TOKEN",
-    "GH_API_TOKEN", "GITLAB_TOKEN",
+    "SOCKET_SECURITY_API_KEY",
+    "SOCKET_SECURITY_API_TOKEN",
+    "SOCKET_API_KEY",
+    "SOCKET_API_TOKEN",
+    "GH_API_TOKEN",
+    "GITLAB_TOKEN",
 )
 
 
@@ -61,9 +65,17 @@ def cli_runtime(monkeypatch):
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)
-@pytest.mark.parametrize("stage", [
-    "socket-token", "github-token", "gitlab-token", "reach-dependency", "reach-plan", "reach-org",
-])
+@pytest.mark.parametrize(
+    "stage",
+    [
+        "socket-token",
+        "github-token",
+        "gitlab-token",
+        "reach-dependency",
+        "reach-plan",
+        "reach-org",
+    ],
+)
 def test_setup_failures_follow_exit_policy(cli_runtime, monkeypatch, policy, infrastructure_code, stage):
     flags = list(policy)
     if stage.endswith("-token") and stage != "socket-token":
@@ -82,10 +94,18 @@ def test_setup_failures_follow_exit_policy(cli_runtime, monkeypatch, policy, inf
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)
-@pytest.mark.parametrize("outcome, expected", [
-    ("clean", 0), ("warning", 0), ("new-blocker", 1), ("existing-blocker", 0),
-    ("strict-existing-blocker", 1), ("infrastructure", 3), ("interrupt", 130),
-])
+@pytest.mark.parametrize(
+    "outcome, expected",
+    [
+        ("clean", 0),
+        ("warning", 0),
+        ("new-blocker", 1),
+        ("existing-blocker", 0),
+        ("strict-existing-blocker", 1),
+        ("infrastructure", 3),
+        ("interrupt", 130),
+    ],
+)
 def test_scan_outcomes_follow_exit_policy(cli_runtime, policy, infrastructure_code, outcome, expected):
     flags = list(policy)
     if outcome in ("new-blocker", "warning"):
@@ -107,20 +127,34 @@ def test_scan_outcomes_follow_exit_policy(cli_runtime, policy, infrastructure_co
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)
-@pytest.mark.parametrize("flags", [
-    ["--files", "not-json"], ["--files", "null"], ["--files", "{}"],
-    ["--files", "[1]"], ["--timeout", "0"], ["--timeout", "-1"],
-])
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--files", "not-json"],
+        ["--files", "null"],
+        ["--files", "{}"],
+        ["--files", "[1]"],
+        ["--timeout", "0"],
+        ["--timeout", "-1"],
+    ],
+)
 def test_usage_errors_fail_before_setup(cli_runtime, policy, infrastructure_code, flags):
     # Missing credentials must not hide invalid input, even in nonblocking mode.
     assert cli_runtime.run([*policy, *flags], token=False) == 2
     socketcli.build_socket_sdk.assert_not_called()
 
 
-@pytest.mark.parametrize("setting", [
-    {"strict_blocking": "false"}, {"timeout": 0}, {"timeout": 1.5},
-    {"sarif_scope": "invalid"}, {"target_path": 123}, {"socketcli": []},
-])
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"strict_blocking": "false"},
+        {"timeout": 0},
+        {"timeout": 1.5},
+        {"sarif_scope": "invalid"},
+        {"target_path": 123},
+        {"socketcli": []},
+    ],
+)
 def test_invalid_config_file_is_a_usage_error(tmp_path, setting):
     path = tmp_path / "socketcli.json"
     path.write_text(json.dumps(setting))
@@ -143,9 +177,17 @@ def test_cli_overrides_invalid_config_defaults_before_validation(tmp_path):
     path = tmp_path / "socketcli.json"
     path.write_text(json.dumps({"strict_blocking": "false", "timeout": 0, "sarif_scope": "invalid"}))
 
-    config = CliConfig.from_args([
-        "--config", str(path), "--strict-blocking", "--timeout", "30", "--sarif-scope", "diff",
-    ])
+    config = CliConfig.from_args(
+        [
+            "--config",
+            str(path),
+            "--strict-blocking",
+            "--timeout",
+            "30",
+            "--sarif-scope",
+            "diff",
+        ]
+    )
 
     assert config.strict_blocking is True
     assert config.timeout == 30
@@ -166,9 +208,15 @@ def test_unreadable_config_is_a_usage_error(tmp_path, config_kind):
     assert result.value.code == 2
 
 
-@pytest.mark.parametrize("files", [
-    '["package.json"]', "['package.json']", "'[\"package.json\"]'", ["package.json"],
-])
+@pytest.mark.parametrize(
+    "files",
+    [
+        '["package.json"]',
+        "['package.json']",
+        "'[\"package.json\"]'",
+        ["package.json"],
+    ],
+)
 def test_supported_file_list_formats_are_preserved(files):
     assert parse_files(files) == ["package.json"]
 
@@ -183,9 +231,7 @@ def test_help_describes_the_current_exit_contract():
 
 
 @pytest.mark.parametrize("policy, infrastructure_code", POLICIES)
-def test_exit_policy_survives_config_file_removal(
-    cli_runtime, tmp_path, policy, infrastructure_code
-):
+def test_exit_policy_survives_config_file_removal(cli_runtime, tmp_path, policy, infrastructure_code):
     path = tmp_path / "socketcli.json"
     path.write_text("{}")
 
@@ -215,6 +261,7 @@ def test_temporary_findings_override_does_not_change_error_policy(
 def test_missing_existing_alert_data_reaches_cli_exit_policy(cli_runtime, policy, infrastructure_code):
     package = Package(id="pkg", type="npm", name="pkg", version="1", score={}, alerts=[])
     cli_runtime.sdk.fullscans.stream.return_value = SimpleNamespace(success=True, artifacts={})
+
     # Run the real hydration step from the scan boundary without making any network request.
     def compare(*args, **kwargs):
         core = Core.__new__(Core)
@@ -241,7 +288,10 @@ socketcli.cli()
     env = {key: value for key, value in os.environ.items() if key not in TOKEN_VARS}
     with subprocess.Popen(
         [sys.executable, "-c", script, "--api-token", "test", *policy],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
     ) as process:
         try:
             assert process.stdout.readline().strip() == "READY"
@@ -273,10 +323,15 @@ def test_branch_full_scan_does_not_gate_on_findings(cli_runtime, monkeypatch, ou
     cli_runtime.scan.assert_not_called()
 
 
-@pytest.mark.parametrize("scm, event, action", [
-    ("github", "pull_request", "closed"), ("github", "unsupported", ""),
-    ("github", "pull_request_target", "opened"), ("gitlab", "unsupported", ""),
-])
+@pytest.mark.parametrize(
+    "scm, event, action",
+    [
+        ("github", "pull_request", "closed"),
+        ("github", "unsupported", ""),
+        ("github", "pull_request_target", "opened"),
+        ("gitlab", "unsupported", ""),
+    ],
+)
 def test_scm_event_filters_skip_without_scanning(cli_runtime, monkeypatch, caplog, scm, event, action):
     monkeypatch.setenv("GH_API_TOKEN", "test")
     monkeypatch.setenv("GITLAB_TOKEN", "test")
@@ -287,7 +342,4 @@ def test_scm_event_filters_skip_without_scanning(cli_runtime, monkeypatch, caplo
     with caplog.at_level("INFO", logger="socketdev"):
         assert cli_runtime.run(["--scm", scm]) == 0
     cli_runtime.scan.assert_not_called()
-    assert any(
-        record.levelname == "WARNING" and "No scan ran" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any(record.levelname == "WARNING" and "No scan ran" in record.getMessage() for record in caplog.records)

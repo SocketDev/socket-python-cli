@@ -62,12 +62,8 @@ def _skip_warnings(scm, caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
 
 
-@pytest.mark.parametrize(
-    "action", ["opened", "synchronize", "reopened", "ready_for_review", "Reopened"]
-)
-def test_pull_request_actions_that_change_the_head_result_are_scanned(
-    monkeypatch, action
-):
+@pytest.mark.parametrize("action", ["opened", "synchronize", "reopened", "ready_for_review", "Reopened"])
+def test_pull_request_actions_that_change_the_head_result_are_scanned(monkeypatch, action):
     assert _github(monkeypatch, "pull_request", action).check_event_type() == "diff"
 
 
@@ -90,9 +86,7 @@ def test_scanned_actions_are_the_documented_set():
         ("issue_comment", "7", "comment"),
     ],
 )
-def test_other_handled_events_are_unchanged(
-    monkeypatch, event_name, pr_number, expected
-):
+def test_other_handled_events_are_unchanged(monkeypatch, event_name, pr_number, expected):
     github = _github(monkeypatch, event_name, pr_number=pr_number)
     assert github.check_event_type() == expected
 
@@ -101,34 +95,25 @@ def test_other_handled_events_are_unchanged(
 def test_other_pull_request_actions_skip_with_a_warning(monkeypatch, caplog, action):
     warnings = _skip_warnings(_github(monkeypatch, "pull_request", action), caplog)
 
-    assert any(
-        f"'{action}' is not scanned" in m and "No scan ran" in m for m in warnings
-    )
+    assert any(f"'{action}' is not scanned" in m and "No scan ran" in m for m in warnings)
 
 
 @pytest.mark.parametrize("has_payload", [False, True])
-def test_missing_pull_request_action_says_it_could_not_be_determined(
-    monkeypatch, caplog, tmp_path, has_payload
-):
+def test_missing_pull_request_action_says_it_could_not_be_determined(monkeypatch, caplog, tmp_path, has_payload):
     if has_payload:
         event_path = tmp_path / "event.json"
         event_path.write_text("{}", encoding="utf-8")
         monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
     warnings = _skip_warnings(_github(monkeypatch, "pull_request"), caplog)
 
-    assert any(
-        "Could not determine the pull_request action" in m and "No scan ran" in m
-        for m in warnings
-    )
+    assert any("Could not determine the pull_request action" in m and "No scan ran" in m for m in warnings)
     assert not any("is not scanned" in m for m in warnings)
 
 
 def test_missing_event_name_says_it_could_not_be_determined(monkeypatch, caplog):
     warnings = _skip_warnings(_github(monkeypatch, None), caplog)
 
-    assert any(
-        "GITHUB_EVENT_NAME is not set" in m and "No scan ran" in m for m in warnings
-    )
+    assert any("GITHUB_EVENT_NAME is not set" in m and "No scan ran" in m for m in warnings)
 
 
 @pytest.mark.parametrize(
@@ -139,9 +124,7 @@ def test_missing_event_name_says_it_could_not_be_determined(monkeypatch, caplog)
         ("schedule", "'schedule' is not scanned"),
     ],
 )
-def test_unscanned_events_skip_with_a_warning(
-    monkeypatch, caplog, event_name, expected
-):
+def test_unscanned_events_skip_with_a_warning(monkeypatch, caplog, event_name, expected):
     warnings = _skip_warnings(_github(monkeypatch, event_name, "opened"), caplog)
 
     assert any(expected in message and "No scan ran" in message for message in warnings)
@@ -201,9 +184,7 @@ def _blocking_alert() -> Issue:
         ("closed", True, False, 0),
     ],
 )
-def test_pull_request_payload_drives_scan_and_exit(
-    monkeypatch, tmp_path, action, has_blocker, scanned, expected_exit
-):
+def test_pull_request_payload_drives_scan_and_exit(monkeypatch, tmp_path, action, has_blocker, scanned, expected_exit):
     monkeypatch.setattr(
         sys,
         "argv",
@@ -245,9 +226,7 @@ def test_pull_request_payload_drives_scan_and_exit(
     sdk.org.get.return_value = {"organizations": {"org-id": {"slug": "acme"}}}
     monkeypatch.setattr(socketcli, "build_socket_sdk", Mock(return_value=sdk))
     monkeypatch.setattr(socketcli, "CliClient", Mock(return_value=Mock()))
-    monkeypatch.setattr(
-        socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock())
-    )
+    monkeypatch.setattr(socketcli, "StreamingLogs", lambda **kwargs: nullcontext(Mock()))
     monkeypatch.setattr(socketcli, "apply_git_context", lambda config: (False, None))
     scan = Mock(return_value=diff)
     monkeypatch.setattr(socketcli.Core, "create_new_diff", scan)

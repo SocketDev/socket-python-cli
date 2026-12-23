@@ -5,6 +5,7 @@ alerts usually carry both a GHSA and a CVE ID, and either can be published
 first, so the row names both and links the GHSA to GitHub and the CVE to NVD.
 The single advisory_id() used for de-duplication stays unchanged.
 """
+
 from socketsecurity.core.classes import Diff, Issue
 from socketsecurity.core.messages import Messages
 

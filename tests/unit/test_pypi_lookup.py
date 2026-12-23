@@ -85,9 +85,7 @@ def test_pypi_lookup_does_not_retry_permanent_http_error(pypi_lookup, pypi_reque
         (429, "1", 2),
     ],
 )
-def test_pypi_lookup_honors_retry_after(
-    pypi_lookup, pypi_request, monkeypatch, status, header, delay
-):
+def test_pypi_lookup_honors_retry_after(pypi_lookup, pypi_request, monkeypatch, status, header, delay):
     request, sleep = pypi_request
     monkeypatch.setattr(pypi_lookup.time, "time", lambda: 1_000)
     request.side_effect = [http_error(status, header), BytesIO(b'{"releases":{}}')]

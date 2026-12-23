@@ -42,9 +42,7 @@ def fetch_pypi_releases() -> dict:
         except urllib.error.HTTPError as exc:
             exc.close()
             if exc.code != 429 and not 500 <= exc.code < 600:
-                raise PyPILookupError(
-                    f"PyPI returned HTTP {exc.code} for {PYPI_URL}."
-                ) from exc
+                raise PyPILookupError(f"PyPI returned HTTP {exc.code} for {PYPI_URL}.") from exc
             error = exc
             if exc.headers is not None:
                 retry_after = retry_after_seconds(exc.headers.get("Retry-After"))
@@ -64,8 +62,9 @@ def fetch_pypi_releases() -> dict:
                 f"after {error!r}. Rerun the check once PyPI is available."
             ) from error
 
-        print(
+        print(  # noqa: T201  # CI retry diagnostics belong in the job log
             f"⚠️ PyPI request failed (attempt {attempt}/{ATTEMPTS}): {error!r}. Retrying in {delay:g}s.",
             flush=True,
         )
         time.sleep(delay)
+    raise PyPILookupError("No PyPI lookup attempts configured")

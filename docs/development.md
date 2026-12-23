@@ -93,14 +93,16 @@ uv sync
 
 ## Version-sync hook
 
-Install `pre-commit` outside the project's virtual environment. If your existing
-hook was installed from `.venv`, reinstall it with the commands below so it
-continues to work after `uv sync` removes the project copy of `pre-commit`.
+Install the version-sync and Ruff hooks with:
 
 ```bash
-uv tool install pre-commit
-"$(uv tool dir --bin)/pre-commit" install
+make hooks
 ```
+
+Git hooks are shared by all worktrees of a clone. This command installs
+pre-commit in uv's persistent tool environment, outside the project `.venv`,
+and skips worktrees without `.pre-commit-config.yaml`. Re-running it refreshes
+the shared hook's interpreter path.
 
 ## Related docs
 

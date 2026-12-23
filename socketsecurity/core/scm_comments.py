@@ -1,7 +1,7 @@
 import copy
 import json
 import re
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from requests import Response
 
@@ -43,8 +43,7 @@ class Comments:
         for alert in new_alerts:
             alert: Issue
             if not ignore_all and not any(
-                Comments.matches_issue(alert, name, version)
-                for name, version in ignore_commands
+                Comments.matches_issue(alert, name, version) for name, version in ignore_commands
             ):
                 log.info(f"Adding alert {alert.type} for {alert.pkg_name}@{alert.pkg_version}")
                 alerts.append(alert)
@@ -62,7 +61,7 @@ class Comments:
         return alerts
 
     @staticmethod
-    def alert_after_ignore(alert: Issue) -> Optional[Issue]:
+    def alert_after_ignore(alert: Issue) -> Issue | None:
         """The alert as an ignore comment leaves it, or None when the ignore removes it.
 
         A Block the policy lowers is returned as a copy, so the original still
@@ -115,10 +114,7 @@ class Comments:
         )
 
     @staticmethod
-    def is_ignore(
-            pkg_name: str, pkg_version: str, name: str, version: str,
-            pkg_type: str = ""
-    ) -> bool:
+    def is_ignore(pkg_name: str, pkg_version: str, name: str, version: str, pkg_type: str = "") -> bool:
         """Match an alert's package against one parsed ignore command.
 
         Generated commands are ecosystem-qualified (``npm/lodash@4.17.21``) but
@@ -138,7 +134,7 @@ class Comments:
         target_names = {name}
         if not pkg_type and "/" in name and not name.startswith("@"):
             target_names.add(name.split("/", 1)[1])
-        return bool(package_names & target_names) and (pkg_version == version or version == "*")
+        return bool(package_names & target_names) and version in (pkg_version, "*")
 
     @staticmethod
     def is_heading_line(line) -> bool:
@@ -172,7 +168,7 @@ class Comments:
         return new_body
 
     @staticmethod
-    def parse_alert_table_row(line: str) -> Optional[tuple[str, str, str]]:
+    def parse_alert_table_row(line: str) -> tuple[str, str, str] | None:
         """Pull ``(ecosystem, package, version)`` out of a legacy alert table row.
 
         Returns None for any row that does not have the expected shape rather than
@@ -200,19 +196,17 @@ class Comments:
 
     @staticmethod
     def process_original_security_comment(
-            comment: Comment,
-            ignore_all: bool,
-            ignore_commands: list[tuple[str, str]]
+        comment: Comment, ignore_all: bool, ignore_commands: list[tuple[str, str]]
     ) -> str:
         start = False
         lines = []
         kept_alert = False
-        for line in comment.body_list:
-            line = line.strip()
+        for raw_line in comment.body_list:
+            line = raw_line.strip()
             if "start-socket-alerts-table" in line:
                 start = True
                 lines.append(line)
-            elif start and "end-socket-alerts-table" not in line and not Comments.is_heading_line(line) and line != '':
+            elif start and "end-socket-alerts-table" not in line and not Comments.is_heading_line(line) and line != "":
                 parsed = Comments.parse_alert_table_row(line)
                 # ignore_all has to be checked outside the loop: an ignore-all
                 # comment produces no ignore_commands, so a loop-internal check
@@ -244,9 +238,7 @@ class Comments:
 
     @staticmethod
     def process_updated_security_comment(
-            comment: Comment,
-            ignore_all: bool,
-            ignore_commands: list[tuple[str, str]]
+        comment: Comment, ignore_all: bool, ignore_commands: list[tuple[str, str]]
     ) -> str:
         """
         Processes an updated security comment containing an HTML table with alert sections.
@@ -266,23 +258,27 @@ class Comments:
         # explicitly requested, even after its last visible row is removed. Cut rows
         # an ignore can't remove count under ignore-all too.
         has_undisplayed_alerts = any(
-            line.strip() in (
+            line.strip()
+            in (
                 Messages.KEPT_ERROR_ALERTS_TRUNCATED_MARKER,
                 Messages.LOWERED_WARN_ALERTS_TRUNCATED_MARKER,
                 Messages.KEPT_WARN_ALERTS_TRUNCATED_MARKER,
             )
-            or not ignore_all and line.strip() in (
-                Messages.NEW_ALERTS_TRUNCATED_MARKER,
-                Messages.EXISTING_ALERTS_TRUNCATED_MARKER,
+            or (
+                not ignore_all
+                and line.strip()
+                in (
+                    Messages.NEW_ALERTS_TRUNCATED_MARKER,
+                    Messages.EXISTING_ALERTS_TRUNCATED_MARKER,
+                )
             )
             for line in comment.body_list
         )
 
         # Loop through the comment lines
-        for line in comment.body_list:
-            # Match on the stripped line but keep the original, so the markup is
-            # rewritten with the same indentation it was generated with.
-            line = line.rstrip("\r")
+        for raw_line in comment.body_list:
+            # Preserve indentation when rewriting the markup.
+            line = raw_line.rstrip("\r")
             stripped = line.strip()
 
             # Detect the start of an alert section
@@ -372,7 +368,7 @@ class Comments:
             # Find the relevant <summary> element to extract package information
             start_index = row.index("<summary>")
             end_index = row.index("</summary>")
-            summary_content = row[start_index + 9:end_index]  # Extract content between <summary> tags
+            summary_content = row[start_index + 9 : end_index]  # Extract content between <summary> tags
 
             # Example: "npm/malicious-package@1.0.0 - Known Malware Alert"
             pkg_info, _ = summary_content.split(" - ", 1)
@@ -390,12 +386,8 @@ class Comments:
 
         return pkg_name, pkg_version, ignore
 
-
     @staticmethod
-    def check_for_socket_comments(
-            comments: dict,
-            is_authorized: Optional[Callable[[Comment], bool]] = None
-    ):
+    def check_for_socket_comments(comments: dict, is_authorized: Callable[[Comment], bool] | None = None):
         """Bucket a pull request's comments into the ones the CLI acts on.
 
         ``is_authorized`` gates the ignore bucket, and is the only place that gate

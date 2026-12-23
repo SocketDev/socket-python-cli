@@ -3,6 +3,7 @@
 Report-only pipelines run with both flags so the PR comment and console show existing
 alerts. Neither may claim those alerts fail the run when the exit code stays 0.
 """
+
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -78,10 +79,13 @@ def test_comment_with_only_warnings_says_they_do_not_fail_the_run():
     assert "fails the run on" not in comment
 
 
-@pytest.mark.parametrize("disable_blocking, reason", [
-    (False, "causing failure due to --strict-blocking"),
-    (True, "not failing the run: --disable-blocking is set"),
-])
+@pytest.mark.parametrize(
+    "disable_blocking, reason",
+    [
+        (False, "causing failure due to --strict-blocking"),
+        (True, "not failing the run: --disable-blocking is set"),
+    ],
+)
 def test_console_summary_states_whether_existing_blockers_fail_the_run(disable_blocking, reason):
     summary = _summary([_issue("delta")], disable_blocking)
 
