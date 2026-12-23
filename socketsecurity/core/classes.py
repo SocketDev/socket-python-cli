@@ -327,6 +327,9 @@ class Issue:
     # introduced_by chain, but its manifest is still known.
     manifest_files: list
     direct: bool
+    # Set only when the API sent one, so an Issue without it compares and
+    # serializes as before.
+    action_after_pull_request_ignore: str
 
     def __init__(self, **kwargs):
         if kwargs:
@@ -419,6 +422,11 @@ class Issue:
             getattr(self, "type", "") or "",
             self.advisory_id(),
         )
+
+    def kept_action_after_pull_request_ignore(self) -> Optional[str]:
+        """The action an ignore comment leaves on this alert, or None when it removes it."""
+        action = getattr(self, "action_after_pull_request_ignore", None)
+        return action if action in ("error", "warn") else None
 
     def __str__(self):
         return json.dumps(self.__dict__)

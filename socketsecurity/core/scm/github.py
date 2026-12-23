@@ -379,12 +379,13 @@ class Github:
                 self.post_comment(security_comment)
 
     def remove_comment_alerts(self, comments: dict) -> None:
+        security_alert = comments.get("security")
         if not comments.get("ignore"):
             log.info("No @SocketSecurity ignore commands to process on this pull request")
             return
-        if security_alert := comments.get("security"):
+        if security_alert:
             new_body = Comments.process_security_comment(security_alert, comments)
-            self.handle_ignore_reactions(comments)
+            self.handle_ignore_reactions(Comments.effective_ignores(comments))
             self.update_comment(new_body, str(security_alert.id))
 
     def handle_ignore_reactions(self, comments: dict) -> None:

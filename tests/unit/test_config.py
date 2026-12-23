@@ -325,6 +325,11 @@ class TestReachAlignmentFlags:
         assert config.reach_debug is True
         assert config.enable_debug is False
 
+    def test_incomplete_analysis_as_error_flag(self):
+        config = CliConfig.from_args(self.BASE_ARGS + ["--reach", "--reach-incomplete-analysis-as-error"])
+        assert config.reach_incomplete_analysis_as_error is True
+        assert config.reach_continue_on_analysis_errors is False
+
     def test_reach_disable_external_tool_checks_flag(self):
         """G1: --reach-disable-external-tool-checks parses to its dest."""
         config = CliConfig.from_args(
@@ -348,6 +353,7 @@ class TestReachAlignmentFlags:
 
     def test_reach_new_flags_default_false(self):
         config = CliConfig.from_args(self.BASE_ARGS + ["--reach"])
+        assert config.reach_incomplete_analysis_as_error is False
         assert config.reach_debug is False
         assert config.reach_disable_external_tool_checks is False
 

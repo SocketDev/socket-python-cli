@@ -1,0 +1,197 @@
+{
+  "github/ignore_all": {
+    "code": 0,
+    "events": [
+      {
+        "alert_action": "error",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": true,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      }
+    ],
+    "reacted": [
+      1
+    ]
+  },
+  "github/named": {
+    "code": 0,
+    "events": [
+      {
+        "alert_action": "error",
+        "artifact_input": "npm/alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      },
+      {
+        "alert_action": "error",
+        "artifact_input": "npm/nomatch@9.9.9",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      }
+    ],
+    "reacted": [
+      1,
+      2
+    ]
+  },
+  "github/pull_request": {
+    "code": 1,
+    "events": [
+      {
+        "alert_action": "error",
+        "artifact_purl": "alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      },
+      {
+        "alert_action": "warn",
+        "artifact_purl": "alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      }
+    ],
+    "reacted": [
+      1,
+      2,
+      3
+    ]
+  },
+  "github/pull_request_strict": {
+    "code": 1,
+    "events": [
+      {
+        "alert_action": "error",
+        "artifact_purl": "alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      },
+      {
+        "alert_action": "warn",
+        "artifact_purl": "alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      },
+      {
+        "alert_action": "error",
+        "artifact_purl": "gamma@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "acme",
+        "pr_number": 42,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "github"
+      }
+    ],
+    "reacted": [
+      1,
+      2,
+      3
+    ]
+  },
+  "gitlab/ignore_all": {
+    "code": 0,
+    "events": [
+      {
+        "alert_action": "error",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": true,
+        "owner": "",
+        "pr_number": 7,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "gitlab"
+      }
+    ],
+    "reacted": [
+      1
+    ]
+  },
+  "gitlab/named": {
+    "code": 0,
+    "events": [
+      {
+        "alert_action": "error",
+        "artifact_input": "npm/alpha@1.0.0",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "",
+        "pr_number": 7,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "gitlab"
+      },
+      {
+        "alert_action": "error",
+        "artifact_input": "npm/nomatch@9.9.9",
+        "client_action": "ignore",
+        "event_kind": "user-action",
+        "ignore_all": false,
+        "owner": "",
+        "pr_number": 7,
+        "repo": "repo",
+        "sender_id": "7",
+        "sender_name": "maintainer",
+        "vcs_provider": "gitlab"
+      }
+    ],
+    "reacted": [
+      1,
+      2
+    ]
+  }
+}

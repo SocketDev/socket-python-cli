@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 # Pinned Coana CLI version. Bumped deliberately per Python CLI release so the
 # reachability engine version only changes through a standard pip upgrade (advance notice).
 # Pass --reach-version latest to opt into the newest published version instead.
-DEFAULT_COANA_CLI_VERSION: Final = "15.15.12"
+DEFAULT_COANA_CLI_VERSION: Final = "15.16.7"
 
 # Vendored from coana-package-manager, where it is generated; the only code that may read or
 # write the cache Coana shares with the Socket CLIs. See "Launching Coana" in that repo's
@@ -176,6 +176,7 @@ class ReachabilityAnalyzer:
         reach_debug: bool = False,
         disable_external_tool_checks: bool = False,
         disable_dependency_downloads: bool = False,
+        incomplete_analysis_as_error: bool = False,
     ) -> Dict[str, Any]:
         """
         Run reachability analysis.
@@ -268,6 +269,9 @@ class ReachabilityAnalyzer:
 
         if use_only_pregenerated_sboms:
             coana_args.append("--use-only-pregenerated-sboms")
+
+        if incomplete_analysis_as_error:
+            coana_args.append("--incomplete-analysis-as-error")
 
         if continue_on_analysis_errors:
             coana_args.append("--reach-continue-on-analysis-errors")

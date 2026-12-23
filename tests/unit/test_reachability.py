@@ -92,6 +92,7 @@ def test_runs_the_cached_cli_wrapper_with_the_args_and_cwd(fake_run_path):
     run = _run(fake_run_path)
     assert run["args"][:2] == ["run", "."]
     assert "--manifests-tar-hash" in run["args"]
+    assert "--incomplete-analysis-as-error" not in run["args"]
     assert run["cwd"] == str(fake_run_path.parent)
 
 
@@ -134,6 +135,17 @@ def test_disable_external_tool_checks(fake_run_path):
     """G1: --reach-disable-external-tool-checks -> coana --disable-external-tool-checks."""
     assert "--disable-external-tool-checks" in _run(fake_run_path, disable_external_tool_checks=True)["args"]
     assert "--disable-external-tool-checks" not in _run(fake_run_path)["args"]
+
+
+@pytest.mark.parametrize("continue_on_errors", [False, True])
+def test_incomplete_analysis_as_error(fake_run_path, continue_on_errors):
+    args = _run(
+        fake_run_path,
+        incomplete_analysis_as_error=True,
+        continue_on_analysis_errors=continue_on_errors,
+    )["args"]
+    assert "--incomplete-analysis-as-error" in args
+    assert ("--reach-continue-on-analysis-errors" in args) == continue_on_errors
 
 
 def test_always_disables_analysis_splitting(fake_run_path):

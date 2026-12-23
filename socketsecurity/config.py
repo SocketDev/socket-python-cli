@@ -251,6 +251,7 @@ class CliConfig:
     legal: bool = False
     legal_format: str = "socket"
     config_file: Optional[str] = None
+    reach_incomplete_analysis_as_error: bool = False
 
     def __post_init__(self):
         # Capped on construction so that every source of commit_message -- the
@@ -409,6 +410,7 @@ class CliConfig:
             'reach_additional_params': args.reach_additional_params,
             'only_facts_file': args.only_facts_file,
             'reach_use_only_pregenerated_sboms': args.reach_use_only_pregenerated_sboms,
+            'reach_incomplete_analysis_as_error': args.reach_incomplete_analysis_as_error,
             'reach_continue_on_analysis_errors': args.reach_continue_on_analysis_errors,
             'reach_continue_on_install_errors': args.reach_continue_on_install_errors,
             'reach_continue_on_missing_lock_files': args.reach_continue_on_missing_lock_files,
@@ -1262,10 +1264,18 @@ def create_argument_parser() -> argparse.ArgumentParser:
         help="When using this option, the scan is created based only on pre-generated CDX and SPDX files in your project. (requires --reach)"
     )
     reachability_group.add_argument(
+        "--reach-incomplete-analysis-as-error",
+        action="store_true",
+        help="Report an analysis error for each vulnerability whose analysis stopped early "
+             "(for example, at the timeout or memory limit) before finding a reachable path. "
+             "By default, analysis errors halt the reachability scan."
+    )
+    reachability_group.add_argument(
         "--reach-continue-on-analysis-errors",
         dest="reach_continue_on_analysis_errors",
         action="store_true",
-        help=argparse.SUPPRESS
+        help="Use precomputed reachability results when analysis errors occur. "
+             "This includes errors reported by --reach-incomplete-analysis-as-error."
     )
     reachability_group.add_argument(
         "--reach-continue-on-install-errors",

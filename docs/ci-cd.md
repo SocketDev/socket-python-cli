@@ -482,6 +482,11 @@ socket_scan:
     SOCKET_SECURITY_API_TOKEN: $SOCKET_SECURITY_API_TOKEN
 ```
 
+A merge request comment job handles `@SocketSecurity ignore` commands and leaves
+policy-kept rows in the Socket security comment. With `--enable-commit-status`,
+the scan job owns the commit status. After an ignore changes the outcome, run
+the merge request pipeline again to refresh the status.
+
 ### Azure Pipelines
 
 ```yaml

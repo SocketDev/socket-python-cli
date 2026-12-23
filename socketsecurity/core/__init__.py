@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from socketsecurity.config import CliConfig
 from git import Repo
 from socketdev import socketdev
+from socketdev.core.dedupe import Dedupe
 from socketdev.exceptions import (
     APIFailure,
     APIInsufficientQuota,
@@ -2958,6 +2959,9 @@ class Core:
             if 'action' in alert_item and alert_item['action']:
                 action = alert_item['action']
                 setattr(issue_alert, action, True)
+            action_after_ignore = alert_item.get("actionAfterPullRequestIgnore")
+            if isinstance(action_after_ignore, str) and action_after_ignore:
+                issue_alert.action_after_pull_request_ignore = action_after_ignore
 
             if issue_alert.key not in alerts_collection:
                 alerts_collection[issue_alert.key] = [issue_alert]
@@ -3060,12 +3064,18 @@ class Core:
     def _consolidate_reportable_alerts(alerts: Iterable[Issue]) -> Dict[Tuple[str, str, str, str], Issue]:
         """Keep the strongest reportable action for each finding across manifests and scan results."""
         findings: Dict[Tuple[str, str, str, str], Issue] = {}
+        after_ignore: Dict[Tuple[str, str, str, str], str] = {}
         for alert in alerts:
             if alert.error or alert.warn:
                 key = alert.consolidation_key()
                 previous = findings.get(key)
                 if previous is None or (alert.error and not previous.error):
                     findings[key] = alert
+                action = getattr(alert, "action_after_pull_request_ignore", None)
+                if Dedupe.action_rank(action) > Dedupe.action_rank(after_ignore.get(key)):
+                    after_ignore[key] = action
+        for key, action in after_ignore.items():
+            findings[key].action_after_pull_request_ignore = action
         return findings
 
     @staticmethod
