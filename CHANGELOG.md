@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.16.11
+
+### Changed: bump pinned Coana CLI to 15.16.7
+
+- Bumped the pinned reachability engine (the Coana CLI) from `15.16.6` to
+  `15.16.7`. See the
+  [reachability analysis changelog](https://docs.socket.dev/docs/reachability-analysis-changelog)
+  for engine changes.
+
 ## 2.16.10
 
 ### Changed: bump pinned Coana CLI to 15.16.6
