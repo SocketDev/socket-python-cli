@@ -98,9 +98,11 @@ with the build backend in `pyproject.toml`.
 
 The `Version Check` workflow enforces release-version checks for changes to
 `socketsecurity/`, `pyproject.toml`, or `uv.lock`. A pull request can share
-`main`'s unreleased version. CI and documentation changes alone do not require
-a package version bump. Version extraction accepts single- and double-quoted
-`__version__` declarations.
+`main`'s unreleased version or consolidate untagged, unpublished bumps into the
+next release. Published versions and existing release tags cannot be reused,
+and the version cannot precede `main`'s tagged release. CI and documentation
+changes alone do not require a package version bump. Version extraction accepts
+single- and double-quoted `__version__` declarations.
 
 Keep changelog entries short and focused on observable CLI, dashboard, or scan
 log behavior. Document contributor setup and CI policies in this guide, and
