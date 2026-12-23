@@ -16,7 +16,7 @@ dependencies = [
     "gitpython==3.2.1",
     "packaging==26.4",
     "python-dotenv==1.2.4",
-    "socketdev==3.7.0",
+    "socketdev==3.8.0",
     "beautifulsoup4==4.15.0",
     "markdown==3.11.4",
     "brotli==1.2.1; platform_python_implementation == 'CPython'",
