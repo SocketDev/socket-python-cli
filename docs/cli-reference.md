@@ -345,6 +345,16 @@ docs.socket.dev use `SOCKET_SECURITY_API_KEY`. Either works. If both are set,
 | `--exclude-license-details` | False    | False   | Exclude license details from the diff report (boosts performance for large repos) |
 | `--version`                 | False    | False   | Show program's version number and exit                                            |
 
+#### Scan IDs and links in Socket JSON
+
+Use `diff_scan_id` to find the comparison. Use `old_scan_id` and
+`new_scan_id` to find the two scans. Open them with `old_scan_url` and
+`new_scan_url`. A missing ID or link is `null`.
+
+`full_scan_id` still holds the new scan ID or the code for a skipped scan.
+`report_url` may add settings to the link in `new_scan_url`.
+These fields apply to Socket JSON. FOSSA reports stay the same.
+
 #### Security Configuration
 | Parameter                | Required | Default | Description                   |
 |:-------------------------|:---------|:--------|:------------------------------|
