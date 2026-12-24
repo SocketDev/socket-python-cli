@@ -285,7 +285,7 @@ def test_explicit_discovery_results_prevent_a_second_walk(tmp_path):
     core.config.org_slug = "example"
     core.cli_config = None
     core.find_files = MagicMock(side_effect=AssertionError("unexpected second walk"))
-    core.create_full_scan = MagicMock(return_value=SimpleNamespace(id="scan-123"))
+    core.create_full_scan = MagicMock(return_value=SimpleNamespace(id="scan-123", html_report_url=None))
     params = MagicMock()
 
     diff = core.create_full_scan_with_report_url(
