@@ -11,7 +11,7 @@ from mdutils import MdUtils
 from prettytable import PrettyTable
 
 from socketsecurity.core.classes import Diff, Issue, Purl
-from socketsecurity.core.report_urls import add_query_params
+from socketsecurity.core.report_urls import add_query_params, build_alert_links
 
 log = logging.getLogger("socketcli")
 
@@ -947,6 +947,20 @@ class Messages:
             return diff.report_url
         return ""
 
+    @staticmethod
+    def _format_alert_links(package_url: str | None, alert_type: str | None) -> str:
+        links = build_alert_links(package_url, alert_type)
+        anchors: list[str] = []
+        if links.package_url:
+            anchors.append(f'<a href="{Messages.html_attr(links.package_url)}">This package</a>')
+        if links.info_url:
+            label = "What is known malware?" if alert_type == "malware" else "About this alert type"
+            anchors.append(f'<a href="{Messages.html_attr(links.info_url)}">{label}</a>')
+        if not anchors:
+            return ""
+        space = " " if alert_type == "licenseSpdxDisj" else "\n      "
+        return f"<p>ℹ️ Read more on:{space}{(' |' + space).join(anchors)}</p>"
+
     QUALIFIED_ALERT_MARKER_PREFIX = "package:"
     # Rows an ignore comment can't remove. These markers leave out the package
     # coordinate on purpose: a named ignore matches a row by its "<package>@<version>"
@@ -1028,7 +1042,7 @@ class Messages:
         row += f"""      </ul>
       <p><strong>From:</strong> <a href="{Messages.html_attr(license_manifest_url)}">Manifest File</a></p>
       {Messages.introduced_by_html(first_alert)}
-      <p>ℹ️ Read more on: <a href="{Messages.html_attr(first_alert.url)}">This package</a> | <a href="https://socket.dev/alerts/license">What is a license policy violation?</a></p>
+      {Messages._format_alert_links(getattr(first_alert, "url", None), first_alert.type)}
       <blockquote>
         <p><em>Next steps:</em> Take a moment to review the security alert above. Review the linked package source code to understand the potential risk. Ensure the package is not malicious before proceeding. If you're unsure how to proceed, reach out to your security team or ask the Socket team for help at <strong>support@socket.dev</strong>.</p>
         <p><em>Suggestion:</em> Find a package that does not violate your license policy or adjust your policy to allow this package's license.</p>
@@ -1087,9 +1101,7 @@ class Messages:
       {patched_version_html}
       <p><strong>Source:</strong> <a href="{Messages.html_attr(manifest_url)}">Manifest File</a></p>
       {Messages.introduced_by_html(alert)}
-      <p>ℹ️ Read more on:
-      <a href="{Messages.html_attr(alert.url)}">This package</a> |
-      <a href="https://socket.dev/alerts/malware">What is known malware?</a></p>
+      {Messages._format_alert_links(getattr(alert, "url", None), alert.type)}
       <blockquote>
         <p><em>Suggestion:</em> {Messages.html_text(alert.suggestion)}</p>
         {ignore_html}
