@@ -355,6 +355,12 @@ Use `diff_scan_id` to find the comparison. Use `old_scan_id` and
 `report_url` may add settings to the link in `new_scan_url`.
 These fields apply to Socket JSON. FOSSA reports stay the same.
 
+#### Alert links in Socket JSON
+
+Open `package_url` to see the package. It matches `url`.
+Open `info_url` to learn what the alert means. If a link is missing,
+its value is `null`.
+
 #### Package changes in Socket JSON
 
 Check `new_packages`, `updated_packages`, `removed_packages`, and
