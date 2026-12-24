@@ -2919,10 +2919,12 @@ class Core:
             if not title:
                 title = _humanize_alert_type(alert.type)
 
+            action = alert_item.get("action")
             issue_alert = Issue(
                 pkg_type=package.type,
                 pkg_name=package.name,
                 pkg_version=package.version,
+                api_action=action if isinstance(action, str) else None,
                 pkg_id=package.id,
                 props=alert.props,
                 key=alert.key,
@@ -2940,9 +2942,8 @@ class Core:
             )
 
             # Use action from API (from security policy, label policy, triage, etc.)
-            if alert_item.get("action"):
-                action = alert_item["action"]
-                setattr(issue_alert, action, True)
+            if issue_alert.api_action in ("error", "warn", "monitor", "ignore"):
+                setattr(issue_alert, issue_alert.api_action, True)
             action_after_ignore = alert_item.get("actionAfterPullRequestIgnore")
             if isinstance(action_after_ignore, str) and action_after_ignore:
                 issue_alert.action_after_pull_request_ignore = action_after_ignore

@@ -361,6 +361,10 @@ Open `package_url` to see the package. It matches `url`.
 Open `info_url` to learn what the alert means. If a link is missing,
 its value is `null`.
 
+The `action` field shows what your policy says to do, such as `error`,
+`warn`, `monitor`, or `ignore`. It is `null` if the API sends no action.
+This field does not change which alerts you see or the exit code.
+
 #### Package changes in Socket JSON
 
 Check `new_packages`, `updated_packages`, `removed_packages`, and
