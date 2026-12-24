@@ -334,6 +334,7 @@ class Issue:  # noqa: PLW1641
     # Set only when the API sent one, so an Issue without it compares and
     # serializes as before.
     action_after_pull_request_ignore: str
+    api_action: str | None = None
 
     def __init__(self, **kwargs):  # noqa: C901
         if kwargs:
@@ -433,13 +434,17 @@ class Issue:  # noqa: PLW1641
         return action if action in ("error", "warn") else None
 
     def __str__(self):
-        return json.dumps(self.__dict__)
+        return json.dumps(self.to_dict())
+
+    def to_dict(self) -> dict[str, object]:
+        result = dict(self.__dict__)
+        result.pop("api_action", None)
+        return result
 
     def __eq__(self, other):
-        return self.__dict__ == other.__dict__
-
-    def __ne__(self, other):
-        return self.__dict__ != other.__dict__
+        if not isinstance(other, Issue):
+            return NotImplemented
+        return self.to_dict() == other.to_dict()
 
 
 class YamlFile:
@@ -718,11 +723,11 @@ class Diff:
             "new_capabilities": self.new_capabilities,
             "removed_packages": [p.to_dict() for p in self.removed_packages],
             "replaced_packages": [p.to_dict() for p in self.replaced_packages],
-            "new_alerts": [alert.__dict__ for alert in self.new_alerts],
-            "unchanged_alerts": [alert.__dict__ for alert in self.unchanged_alerts]
+            "new_alerts": [alert.to_dict() for alert in self.new_alerts],
+            "unchanged_alerts": [alert.to_dict() for alert in self.unchanged_alerts]
             if hasattr(self, "unchanged_alerts")
             else [],
-            "removed_alerts": [alert.__dict__ for alert in self.removed_alerts]
+            "removed_alerts": [alert.to_dict() for alert in self.removed_alerts]
             if hasattr(self, "removed_alerts")
             else [],
             "id": self.id,
