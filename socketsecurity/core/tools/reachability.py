@@ -19,6 +19,7 @@ from urllib3.util import parse_url
 
 from socketsecurity import USER_AGENT, __version__
 from socketsecurity.core.cli_client import CliClient
+from socketsecurity.retired_api_token import reject_retired_api_token
 
 log = logging.getLogger(__name__)
 
@@ -283,7 +284,9 @@ class ReachabilityAnalyzer:
 
         # Required environment variables for Coana CLI
         env["SOCKET_ORG_SLUG"] = org_slug
-        env["SOCKET_CLI_API_TOKEN"] = self.client.config.api_key
+        token = self.client.config.api_key
+        reject_retired_api_token(token)
+        env["SOCKET_CLI_API_TOKEN"] = token
         # Coana expects the base URL to include the trailing slash after /v0.
         env["SOCKET_CLI_API_BASE_URL"] = self.client.config.api_url.rstrip("/") + "/"
 
