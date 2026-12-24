@@ -14,6 +14,7 @@ import tempfile
 import time
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict
+from functools import lru_cache
 from pathlib import PurePath
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, Optional
 
@@ -47,6 +48,7 @@ __all__ = [
     "USER_AGENT",
     "Core",
     "__version__",
+    "is_path_outside_base",
     "log",
 ]
 
@@ -191,6 +193,11 @@ class ManifestPatterns(NamedTuple):
     def is_empty(self) -> bool:
         """True when every ecosystem was filtered out, so the walk can be skipped."""
         return not (self.literal_basenames or self.basename_globs or self.path_globs)
+
+
+def is_path_outside_base(path: PurePath, base: PurePath) -> bool:
+    """Check containment after the caller has normalized both paths."""
+    return not path.is_relative_to(base)
 
 
 class Core:
@@ -636,6 +643,57 @@ class Core:
         """Match configured directory exclusions, including entries such as ``*.egg-info``."""
         return any(fnmatch.fnmatchcase(directory_name, pattern) for pattern in excluded_dirs)
 
+    @staticmethod
+    def _filter_manifest_paths(files: list[str], roots: list[str]) -> list[str]:
+        """Keep explicit external files, but skip links that leave their project."""
+
+        # Reuse shared parents only during this pass over the file list.
+        @lru_cache
+        def resolve_parent(parent: PurePath) -> PurePath:
+            return PurePath(os.path.realpath(parent))
+
+        boundaries = [(PurePath(os.path.abspath(root)), PurePath(os.path.realpath(root))) for root in roots]
+        kept: list[str] = []
+        for file_path in files:
+            absolute = PurePath(os.path.abspath(file_path))
+            resolved = PurePath(os.path.realpath(file_path))
+            for root, real_root in boundaries:
+                if not is_path_outside_base(resolved, real_root):
+                    continue
+                # An explicit path may use another name for this project. Check
+                # its parents too, since the link can be a directory.
+                if not is_path_outside_base(absolute, root) or any(
+                    not is_path_outside_base(resolve_parent(parent), real_root) for parent in absolute.parents
+                ):
+                    log.warning("Skipping %s: it resolves outside the scan root", absolute.name)
+                    break
+            else:
+                kept.append(file_path)
+        return kept
+
+    def _scan_root_for(self, path: str) -> str:
+        target = getattr(self.cli_config, "target_path", None) if self.cli_config else None
+        if target and not is_path_outside_base(PurePath(os.path.abspath(path)), PurePath(os.path.abspath(target))):
+            return target
+        return path
+
+    def _scan_files(
+        self, paths: list[str], base_paths: list[str] | None, explicit_files: list[str] | None
+    ) -> list[str]:
+        if explicit_files is None:
+            return [file for path in paths for file in self.find_files(path)]
+        # A base can cover several subpaths. Keep the project boundary for
+        # those, but also check scan roots outside the upload base.
+        roots = list(base_paths or [])
+        bases = [PurePath(os.path.abspath(base)) for base in roots]
+        for path in paths:
+            absolute = PurePath(os.path.abspath(path))
+            if all(is_path_outside_base(absolute, base) for base in bases):
+                roots.append(path)
+        files = Core._filter_manifest_paths(explicit_files, roots or ["."])
+        log.debug(f"Using {len(files)} explicit files instead of discovering files")
+        return files
+
     def find_files(self, path: str, ecosystems: list[str] | None = None) -> list[str]:  # noqa: C901
         """
         Finds supported manifest files in the given path.
@@ -736,7 +794,7 @@ class Core:
                 if os.path.isfile(file_path):
                     files.add(file_path.replace("\\", "/"))
 
-        file_list = sorted(files)
+        file_list = Core._filter_manifest_paths(sorted(files), [self._scan_root_for(path)])
         file_count = len(file_list)
         elapsed = time.perf_counter() - start_time
         log.info(
@@ -1006,9 +1064,8 @@ class Core:
         The source is streamed in chunks so a large facts file (hundreds of MB) never has
         to be held in memory at once. The compressed file is written next to the source so
         that the multipart key the SDK derives keeps the same directory prefix, only with a
-        ``.br`` basename. Any existing ``.socket.facts.json.br`` sibling is overwritten, and a
-        partially-written output is removed if compression fails part-way through (e.g. the
-        disk fills up mid-stream) so no orphaned ``.br`` is left in the target directory.
+        ``.br`` basename. Never overwrite an existing file or link. Remove partial
+        output if compression fails so the caller can upload the original file.
 
         Args:
             source_path: Path to the plain ``.socket.facts.json`` file.
@@ -1028,8 +1085,11 @@ class Core:
             quality=SOCKET_FACTS_BROTLI_QUALITY,
             lgwin=SOCKET_FACTS_BROTLI_LGWIN,
         )
+        # Create a private sibling only if the name is free, even on platforms
+        # without O_NOFOLLOW. Leave existing files and links untouched.
+        fd = os.open(target_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         try:
-            with open(source_path, "rb") as src, open(target_path, "wb") as dst:
+            with os.fdopen(fd, "wb") as dst, open(source_path, "rb") as src:
                 while True:
                     chunk = src.read(SOCKET_FACTS_BROTLI_CHUNK_SIZE)
                     if not chunk:
@@ -1248,15 +1308,7 @@ class Core:
         if no_change:
             return diff
 
-        # Use explicit files if provided, otherwise find manifest files from all paths
-        if explicit_files is not None:
-            all_files = explicit_files
-            log.debug(f"Using {len(all_files)} explicit files instead of discovering files")
-        else:
-            all_files = []
-            for path in paths:
-                files = self.find_files(path)
-                all_files.extend(files)
+        all_files = self._scan_files(paths, base_paths, explicit_files)
 
         self._log_scan_configuration(
             paths,
@@ -2330,15 +2382,7 @@ class Core:
         if no_change:
             return Diff(id="NO_DIFF_RAN", diff_url="", report_url="")
 
-        # Use explicit files if provided, otherwise find manifest files from all paths
-        if explicit_files is not None:
-            all_files = explicit_files
-            log.debug(f"Using {len(all_files)} explicit files instead of discovering files")
-        else:
-            all_files = []
-            for path in paths:
-                files = self.find_files(path)
-                all_files.extend(files)
+        all_files = self._scan_files(paths, base_paths, explicit_files)
 
         self._log_scan_configuration(
             paths,

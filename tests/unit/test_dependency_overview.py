@@ -88,3 +88,22 @@ def test_dependency_overview_labels_each_change_type(tmp_path, monkeypatch):
     for change in ("Removed", "Replaced"):
         assert f"**{change}**" in comment
         assert f"diff-{change.lower()}.svg" not in comment
+
+
+def test_dependency_overview_writes_no_file_in_the_workspace(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.md"
+    outside.write_text("keep", encoding="utf-8")
+    (tmp_path / "markdown_overview_temp.md").symlink_to(outside)
+    diff = Diff(
+        id="test-diff",
+        diff_url="https://socket.dev/test-diff",
+        new_packages=[_make_purl("added", {})],
+        new_alerts=[],
+    )
+    try:
+        comment = Messages.dependency_overview_template(diff)
+        assert "Socket Security: Dependency Overview" in comment
+        assert outside.read_text(encoding="utf-8") == "keep"
+    finally:
+        outside.unlink()

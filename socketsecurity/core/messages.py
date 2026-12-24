@@ -1485,7 +1485,6 @@ class Messages:
         )
         md.new_line()
         md = Messages.create_added_table(diff, md)
-        md.create_md_file()
         if len(md.file_data_text.lstrip()) >= 65500:
             md = Messages.short_dependency_overview_comment(diff)
         return md.file_data_text.lstrip()

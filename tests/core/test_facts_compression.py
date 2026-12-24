@@ -136,3 +136,29 @@ def test_compression_failure_falls_back_to_plain_file(tmp_path, monkeypatch):
 
     assert upload_files == [facts]
     assert temp_paths == []
+
+
+def test_compress_facts_file_refuses_symlinked_output(tmp_path):
+    """A planted `.socket.facts.json.br` symlink never has its target overwritten."""
+    project = tmp_path / "project"
+    project.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"keep")
+    source = _write(str(project / SOCKET_FACTS_FILENAME), b'{"a": 1}')
+    os.symlink(outside, project / SOCKET_FACTS_BROTLI_FILENAME)
+
+    with pytest.raises(OSError):
+        Core._compress_facts_file(source)
+
+    assert outside.read_bytes() == b"keep"
+    assert os.path.islink(project / SOCKET_FACTS_BROTLI_FILENAME)
+
+
+def test_compression_does_not_overwrite_or_remove_existing_output(tmp_path):
+    facts = _write(str(tmp_path / SOCKET_FACTS_FILENAME), b'{"a": 1}')
+    existing = tmp_path / SOCKET_FACTS_BROTLI_FILENAME
+    existing.write_bytes(b"keep")
+    core = Core.__new__(Core)
+
+    assert core._compress_facts_files_for_upload([facts]) == ([facts], [])
+    assert existing.read_bytes() == b"keep"
