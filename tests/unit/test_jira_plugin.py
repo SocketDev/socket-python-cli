@@ -45,7 +45,7 @@ def test_jira_request_failure_preserves_scan_artifacts(tmp_path, mocker, caplog,
         handler.handle_output(diff)
 
     assert json.loads((tmp_path / "report.json").read_text())["full_scan_id"] == "scan"
-    assert (tmp_path / "summary.txt").read_text().strip() == "No issues found"
+    assert (tmp_path / "summary.txt").read_text().strip() == f"No issues found\nDiff Url: {diff.diff_url}"
     assert (tmp_path / "report-link.txt").read_text().strip() == diff.diff_url
     assert json.loads((tmp_path / "sbom.json").read_text()) == diff.sbom
     assert handler.return_exit_code(diff) == 0
