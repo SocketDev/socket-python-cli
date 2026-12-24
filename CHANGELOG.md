@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.17.0
+
+### Added
+
+- JSON reports show scan IDs, links, and package changes. Each alert can
+  also include links and the action set by your policy.
+
+### Fixed
+
+- A diff now links to the comparison. A full scan links to its own report.
+  Clean scans show the link after `No issues found`.
+- Reports keep npm scopes and Maven groups so you can tell packages apart.
+
 ## 2.16.11
 
 ### Changed
