@@ -355,6 +355,16 @@ Use `diff_scan_id` to find the comparison. Use `old_scan_id` and
 `report_url` may add settings to the link in `new_scan_url`.
 These fields apply to Socket JSON. FOSSA reports stay the same.
 
+#### Package changes in Socket JSON
+
+Check `new_packages`, `updated_packages`, `removed_packages`, and
+`replaced_packages` for changes to direct dependencies. The list tells you
+what changed. Full scans and skipped runs leave all four lists empty.
+
+Each row shows the package, its source, and its scores. For example,
+`purl` may be `@scope/package@1.2.3`. Missing scores use `{}`.
+Updates and swaps do not pair old and new versions.
+
 #### Security Configuration
 | Parameter                | Required | Default | Description                   |
 |:-------------------------|:---------|:--------|:------------------------------|
