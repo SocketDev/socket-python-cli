@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.12
+
+### Fixed
+
+- The CLI stops before it sends a retired API token. It tells you how to
+  set a new one.
+
 ## 2.16.11
 
 ### Changed

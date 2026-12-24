@@ -38,6 +38,7 @@ from socketsecurity.exit_codes import (
 )
 from socketsecurity.fossa_compat import build_fossa_attribution_payload
 from socketsecurity.output import OutputHandler
+from socketsecurity.retired_api_token import reject_retired_api_token
 
 socket_logger, log = initialize_logging()
 
@@ -279,6 +280,11 @@ def request_branch_head(
 
 
 def build_socket_sdk(config: CliConfig) -> socketdev:
+    # Parse the exit policy before rejecting a token, but never send it to the SDK.
+    try:
+        reject_retired_api_token(config.api_token)
+    except ValueError as error:
+        raise InfrastructureError(str(error)) from error
     cli_user_agent_string = f"{USER_AGENT_NAME}/{config.version}"
     return socketdev(
         token=config.api_token,

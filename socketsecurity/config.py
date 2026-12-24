@@ -4,6 +4,7 @@ import logging
 import os
 import sys
 import tomllib
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from typing import NoReturn
 
@@ -13,6 +14,20 @@ from socketsecurity import __version__
 from socketsecurity.exit_codes import EXIT_USAGE
 
 log = logging.getLogger("socketcli")
+
+
+API_TOKEN_ENVIRONMENT_VARIABLES = (
+    "SOCKET_SECURITY_API_KEY",
+    "SOCKET_SECURITY_API_TOKEN",
+    "SOCKET_API_KEY",
+    "SOCKET_API_TOKEN",
+)
+
+
+def select_api_token(environment: Mapping[str, str], argument_token: str | None) -> str | None:
+    return next(
+        (environment[name] for name in API_TOKEN_ENVIRONMENT_VARIABLES if environment.get(name)), argument_token
+    )
 
 
 def _usage_error(message: str) -> NoReturn:
@@ -322,14 +337,7 @@ class CliConfig:
                 "It is still honored and unioned with --exclude-paths."
             )
 
-        # Get API token from env or args (check multiple env var names)
-        api_token = (
-            os.getenv("SOCKET_SECURITY_API_KEY")
-            or os.getenv("SOCKET_SECURITY_API_TOKEN")
-            or os.getenv("SOCKET_API_KEY")
-            or os.getenv("SOCKET_API_TOKEN")
-            or args.api_token
-        )
+        api_token = select_api_token(os.environ, args.api_token)
 
         # --sarif-file implies --enable-sarif
         if args.sarif_file:
