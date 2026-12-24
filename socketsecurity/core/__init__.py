@@ -2709,7 +2709,7 @@ class Core:
         alerts_in_unchanged_packages: dict[str, list[Issue]] = {}
         current_packages = {**(unchanged_packages or {}), **added_packages}
 
-        seen_packages = {
+        seen_packages: dict[str, set[tuple[str, str, str, str]]] = {
             "added": set(),
             "updated": set(),
             "removed": set(),
@@ -2718,13 +2718,13 @@ class Core:
 
         for package_id, package in added_packages.items():
             purl = self.create_purl(package_id, added_packages)
-            base_purl = f"{purl.ecosystem}/{purl.name}@{purl.version}"
+            package_identity = self._package_identity(purl.ecosystem, package.namespace, purl.name, purl.version)
 
             change_type = "updated" if package.diffType == "updated" else "added"
             target = diff.updated_packages if change_type == "updated" else diff.new_packages
-            if (not direct_only or package.direct) and base_purl not in seen_packages[change_type]:
+            if (not direct_only or package.direct) and package_identity not in seen_packages[change_type]:
                 target.append(purl)
-                seen_packages[change_type].add(base_purl)
+                seen_packages[change_type].add(package_identity)
 
             self.add_package_alerts_to_collection(
                 package=package, alerts_collection=alerts_in_added_packages, packages=added_packages
@@ -2732,13 +2732,13 @@ class Core:
 
         for package_id, package in removed_packages.items():
             purl = self.create_purl(package_id, removed_packages)
-            base_purl = f"{purl.ecosystem}/{purl.name}@{purl.version}"
+            package_identity = self._package_identity(purl.ecosystem, package.namespace, purl.name, purl.version)
 
             change_type = "replaced" if package.diffType == "replaced" else "removed"
             target = diff.replaced_packages if change_type == "replaced" else diff.removed_packages
-            if (not direct_only or package.direct) and base_purl not in seen_packages[change_type]:
+            if (not direct_only or package.direct) and package_identity not in seen_packages[change_type]:
                 target.append(purl)
-                seen_packages[change_type].add(base_purl)
+                seen_packages[change_type].add(package_identity)
 
             self.add_package_alerts_to_collection(
                 package=package, alerts_collection=alerts_in_removed_packages, packages=removed_packages
