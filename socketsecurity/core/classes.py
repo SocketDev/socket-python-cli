@@ -645,8 +645,10 @@ class Diff:
     removed_alerts: list[Issue]
     id: str
     sbom: str
-    report_url: str
-    diff_url: str
+    report_url: str | None
+    diff_url: str | None
+    old_scan_url: str | None
+    new_scan_url: str | None
     new_scan_id: str | None
     old_scan_id: str | None
     diff_scan_id: str | None
@@ -683,6 +685,10 @@ class Diff:
             self.old_scan_id = None
         if not hasattr(self, "diff_scan_id"):
             self.diff_scan_id = None
+        if not hasattr(self, "old_scan_url"):
+            self.old_scan_url = None
+        if not hasattr(self, "new_scan_url"):
+            self.new_scan_url = None
 
     def set_scan_ids(
         self,

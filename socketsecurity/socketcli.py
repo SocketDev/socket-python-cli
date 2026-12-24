@@ -1054,7 +1054,8 @@ def main_code(config: CliConfig | None = None):  # noqa: C901
                 explicit_files=scan_explicit_files,
             )
             log.info(f"Full scan created with ID: {diff.id}")
-            log.info(f"Full scan report URL: {diff.report_url}")
+            if diff.report_url:
+                log.info(f"Full scan report URL: {diff.report_url}")
             output_handler.handle_output(diff)
 
         elif force_api_mode:
@@ -1079,7 +1080,8 @@ def main_code(config: CliConfig | None = None):  # noqa: C901
                 explicit_files=scan_explicit_files,
             )
             log.info(f"Full scan created with ID: {diff.id}")
-            log.info(f"Full scan report URL: {diff.report_url}")
+            if diff.report_url:
+                log.info(f"Full scan report URL: {diff.report_url}")
             output_handler.handle_output(diff)
         else:
             log.info("API Mode")

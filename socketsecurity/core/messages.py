@@ -11,6 +11,7 @@ from mdutils import MdUtils
 from prettytable import PrettyTable
 
 from socketsecurity.core.classes import Diff, Issue, Purl
+from socketsecurity.core.report_urls import add_query_params
 
 log = logging.getLogger("socketcli")
 
@@ -97,10 +98,13 @@ class Messages:
 
         # Fallback to Socket file view for API or unknown repository types
         if hasattr(diff, "report_url") and diff.report_url:
-            # Strip leading slash and URL encode for Socket dashboard
-            socket_path = clean_path.lstrip("/")
-            encoded_path = socket_path.replace("/", "%2F")
-            return f"{diff.report_url}?tab=files&file={encoded_path}"
+            return (
+                add_query_params(
+                    diff.report_url,
+                    {"tab": "files", "file": clean_path.lstrip("/")},
+                )
+                or ""
+            )
 
         return ""
 
@@ -1234,7 +1238,11 @@ class Messages:
             Messages.omitted_comment_alerts("existing", len(existing_alerts), existing_groups),
         )
         budget = Messages.SECURITY_COMMENT_SIZE_BUDGET - sum(len(part.encode()) for part in reserved)
-        report_link = f"\n[View full report]({view_report_url}?action=error%2Cwarn)\n" if view_report_url else ""
+        report_link = (
+            f"\n[View full report]({add_query_params(view_report_url, {'action': 'error,warn'})})\n"
+            if view_report_url
+            else ""
+        )
         report_link_size = len(report_link.encode())
         if report_link_size > budget:
             report_link = ""
@@ -1500,7 +1508,9 @@ class Messages:
         )
         md.new_line()
         md.new_line("The amount of dependency changes were to long for this comment. Please check out the full report")
-        md.new_line(f"To view more information about this report checkout the [Full Report]({diff.diff_url})")
+        view_report_url = Messages.get_view_report_url(diff)
+        if view_report_url:
+            md.new_line(f"To view more information about this report checkout the [Full Report]({view_report_url})")
         return md
 
     @staticmethod

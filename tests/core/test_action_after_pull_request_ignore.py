@@ -176,7 +176,9 @@ def _core(socket_api, *args):
         cli_config=CliConfig.from_args(["--api-token", "test", *args]),
     )
     core.resolve_base_full_scan_id = Mock(return_value="head")
-    core.create_full_scan = Mock(return_value=SimpleNamespace(id="new"))
+    core.create_full_scan = Mock(
+        return_value=SimpleNamespace(id="new", html_report_url="https://socket.dev/dashboard/org/acme/sbom/new")
+    )
     return core
 
 
